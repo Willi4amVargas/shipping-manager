@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from "@tanstack/react-router"
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Check,
@@ -12,10 +12,12 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
+  Trash2,
 } from "lucide-react"
 import { cn } from "cn"
 import { neon } from "../../lib/neon"
 import { Button, buttonVariants } from "../../components/ui/button"
+import { ConfirmDeleteDialog } from "../../components/confirm-delete-dialog"
 import {
   Dialog,
   DialogContent,
@@ -24,6 +26,7 @@ import {
   DialogTitle,
 } from "../../components/ui/dialog"
 import { formatCurrency } from "../../features/orders/calculations"
+import { hasError, rowsFrom } from "../../features/orders/data"
 import {
   formatMoney,
   formatStoredDate,
@@ -86,6 +89,7 @@ function ClienteFicha() {
 function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
   const id = Number(rawCustomerId)
   const validId = Number.isInteger(id) && id > 0
+  const navigate = useNavigate()
 
   const [customer, setCustomer] = useState<CustomerOption | null>(null)
   const [orders, setOrders] = useState<CustomerOrder[]>([])
@@ -98,6 +102,8 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
   const [editing, setEditing] = useState(false)
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null)
   const [payMode, setPayMode] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [blockedOpen, setBlockedOpen] = useState(false)
 
   const [copied, setCopied] = useState(false)
 
@@ -165,6 +171,18 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
   const handleOrderPaymentSaved = () => {
     setPayMode(false)
     setRequestKey((value) => value + 1)
+  }
+
+  const handleDeleteCustomer = async () => {
+    const response = await neon
+      .from("customers")
+      .delete()
+      .eq("customer_id", id)
+      .select("customer_id")
+    if (hasError(response) || rowsFrom(response).length !== 1) {
+      throw new Error("No se pudo eliminar el cliente.")
+    }
+    navigate({ to: "/clientes" })
   }
 
   const whatsappMessage = useMemo(() => {
@@ -269,13 +287,25 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
         >
           <ChevronLeft aria-hidden="true" className="size-4" /> Clientes
         </Link>
-        <Button
-          variant="outline"
-          className="h-11 gap-1.5 sm:h-9"
-          onClick={() => setEditing(true)}
-        >
-          <Pencil aria-hidden="true" className="size-3.5" /> Editar
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            className="h-11 gap-1.5 sm:h-9"
+            onClick={() => setEditing(true)}
+          >
+            <Pencil aria-hidden="true" className="size-3.5" /> Editar
+          </Button>
+          <Button
+            variant="destructive"
+            className="h-11 gap-1.5 sm:h-9"
+            onClick={() => {
+              if (orders.length > 0) setBlockedOpen(true)
+              else setDeleteOpen(true)
+            }}
+          >
+            <Trash2 aria-hidden="true" className="size-3.5" /> Eliminar
+          </Button>
+        </div>
       </header>
 
       <section className="overflow-hidden rounded-xl border border-border bg-card">
@@ -435,6 +465,35 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
         onOpenChange={setEditing}
         customer={customer}
         onSaved={setCustomer}
+      />
+
+      <Dialog open={blockedOpen} onOpenChange={setBlockedOpen}>
+        <DialogContent className="max-w-md p-0">
+          <DialogHeader className="px-5 pt-5">
+            <DialogTitle>No se puede eliminar</DialogTitle>
+            <DialogDescription>
+              {customer.name} tiene pedidos registrados. Elimina primero sus
+              pedidos para poder eliminarlo.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="p-5 pt-2">
+            <Button
+              className="h-11 w-full sm:h-9"
+              onClick={() => setBlockedOpen(false)}
+            >
+              Entendido
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDeleteDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Eliminar cliente"
+        description={`Se eliminará a ${customer.name}. Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar cliente"
+        onConfirm={handleDeleteCustomer}
       />
 
       <Dialog

@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react"
-import { Link, createFileRoute } from "@tanstack/react-router"
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
 import { ArrowLeft, PackageSearch, RefreshCw, ShieldAlert } from "lucide-react"
 import { cn } from "cn"
 import { neon } from "../../lib/neon"
 import { Button, buttonVariants } from "../../components/ui/button"
+import { ConfirmDeleteDialog } from "../../components/confirm-delete-dialog"
 import {
   hasError,
   loadOrderDetail,
   loadOrderSettings,
 } from "../../features/orders/data"
+import { deleteOrder } from "../../features/orders/delete-order"
 import { OrderDetailView } from "../../features/orders/order-detail-view"
 import { OrderEditForm } from "../../features/orders/order-edit-form"
 import { PaymentDialog } from "../../features/payments/payment-dialog"
@@ -30,6 +32,7 @@ function OrderDetailRoute() {
 function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
   const orderId = Number(rawOrderId)
   const validId = Number.isInteger(orderId) && orderId > 0
+  const navigate = useNavigate()
 
   const [detail, setDetail] = useState<OrderDetailData | null>(null)
   const [loading, setLoading] = useState(validId)
@@ -45,6 +48,7 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
 
   const [paymentOpen, setPaymentOpen] = useState(false)
   const [statusSaving, setStatusSaving] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   useEffect(() => {
     if (!validId) return
@@ -127,6 +131,12 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
     } finally {
       setStatusSaving(false)
     }
+  }
+
+  const handleDelete = async () => {
+    await deleteOrder(orderId)
+    window.dispatchEvent(new Event("orders:changed"))
+    navigate({ to: "/ordenes" })
   }
 
   if (notFound) {
@@ -225,6 +235,7 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
         onChargePayment={() => setPaymentOpen(true)}
         onStatusChange={handleStatusChange}
         statusSaving={statusSaving}
+        onDelete={() => setDeleteOpen(true)}
       />
       <PaymentDialog
         open={paymentOpen}
@@ -232,6 +243,14 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
         orderId={detail.order.order_id}
         status={detail.order.status}
         onSaved={handlePaymentSaved}
+      />
+      <ConfirmDeleteDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Eliminar pedido"
+        description={`Se eliminará el pedido #${detail.order.order_id} junto con sus productos y abonos. Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar pedido"
+        onConfirm={handleDelete}
       />
     </>
   )

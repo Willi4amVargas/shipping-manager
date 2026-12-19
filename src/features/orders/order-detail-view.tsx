@@ -1,5 +1,12 @@
 import { Link } from "@tanstack/react-router"
-import { ArrowLeft, Pencil, Plus, RefreshCw, ShieldAlert } from "lucide-react"
+import {
+  ArrowLeft,
+  Pencil,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  Trash2,
+} from "lucide-react"
 import { Button } from "../../components/ui/button"
 import { Label } from "../../components/ui/label"
 import {
@@ -25,6 +32,7 @@ type OrderDetailViewProps = {
   onChargePayment: () => void
   onStatusChange: (status: OrderStatus) => void
   statusSaving: boolean
+  onDelete: () => void
 }
 
 export function OrderDetailView({
@@ -36,6 +44,7 @@ export function OrderDetailView({
   onChargePayment,
   onStatusChange,
   statusSaving,
+  onDelete,
 }: OrderDetailViewProps) {
   const { order, customer, items, payments } = detail
 
@@ -100,6 +109,15 @@ export function OrderDetailView({
                 <Pencil aria-hidden="true" />
               )}
               {preparingEdit ? "Preparando..." : "Editar"}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              className="h-11 gap-2 sm:h-9"
+              onClick={onDelete}
+            >
+              <Trash2 aria-hidden="true" />
+              Eliminar
             </Button>
           </div>
 
