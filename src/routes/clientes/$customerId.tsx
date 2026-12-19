@@ -1,92 +1,66 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronLeft,
+  ChevronRight,
   Copy,
   Mail,
   MessageCircle,
+  Package,
   Pencil,
   Phone,
-  RefreshCw,
   ShieldAlert,
 } from "lucide-react";
 import { cn } from "cn";
 import { neon } from "../../lib/neon";
-import { Badge } from "../../components/ui/badge";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
-import { Label } from "../../components/ui/label";
+import { Button, buttonVariants } from "../../components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog";
+import { formatCurrency } from "../../features/orders/calculations";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../../components/ui/select";
+  formatMoney,
+  formatStoredDate,
+  paymentMethodLabel,
+} from "../../features/orders/payments";
+import { OrderStatusBadge } from "../../features/orders/order-status-badge";
+import { ORDER_STATUS_OPTIONS } from "../../features/orders/data";
+import type { OrderStatus } from "../../features/orders/types";
+import { EditCustomerModal } from "./-components/EditCustomerDialog";
 
-type Customer = {
-  customer_id: number;
-  name: string;
-  email: string | null;
-  phone: string | null;
-  created_at: string | null;
-};
+const getCustomer = (id: number) =>
+  neon.from("customers").select("*").eq("customer_id", id).maybeSingle();
 
-type OrderRow = {
-  order_id: number;
-  customer_id: number | null;
-  grand_total: number;
-  order_date: string | null;
-  status: string | null;
-  items?: Array<{
-    store: string | null;
-    quantity: number;
-  }>;
-};
+const getCustomerOrders = (id: number) =>
+  neon
+    .from("orders")
+    .select("*, order_items(*), payments(*)")
+    .eq("customer_id", id)
+    .order("order_date", { ascending: false });
 
-type PaymentRow = {
-  payment_payment_id: number;
-  order_id: number | null;
-  payment_date: string | null;
-  currency: string;
-  original_amount: number;
-  exchange_rate: number | null;
-  base_amount: number;
-  payment_method: string;
-  reference_number: string | null;
-};
+const getSettings = () => neon.from("settings").select("*");
 
-type SettingRow = {
-  setting_key: string;
-  setting_value: string;
-};
+export type Customer = NonNullable<
+  Awaited<ReturnType<typeof getCustomer>>["data"]
+>;
+export type CustomerOrder = NonNullable<
+  Awaited<ReturnType<typeof getCustomerOrders>>["data"]
+>[number];
+export type CustomerPayment = NonNullable<CustomerOrder["payments"]>[number];
 
-type BadgeVariant = "destructive" | "outline" | "secondary";
+type StatusFilter = "all" | OrderStatus;
 
-const STATUS_LABELS: Record<string, { label: string; variant: BadgeVariant }> =
-  {
-    pending: { label: "Pendiente", variant: "destructive" },
-    partially_paid: { label: "Parcialmente pagado", variant: "outline" },
-    paid: { label: "Pagado", variant: "secondary" },
-    cancelled: { label: "Cancelado", variant: "outline" },
-  };
+const STATUS_FILTER_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
+  { value: "all", label: "Todas" },
+  ...ORDER_STATUS_OPTIONS,
+];
 
-const PHONE_PREFIXES = ["+58", "+1", "+57"];
-
-const formatCurrency = (value: number) =>
-  new Intl.NumberFormat("es-VE", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-  }).format(value);
+const SKELETON = "animate-pulse motion-reduce:animate-none rounded bg-muted";
 
 const formatVES = (usd: number, rate: number) =>
   new Intl.NumberFormat("es-VE", {
@@ -95,49 +69,29 @@ const formatVES = (usd: number, rate: number) =>
     minimumFractionDigits: 2,
   }).format(usd * rate);
 
-const formatDate = (dateString: string | null) =>
-  dateString ? new Date(dateString).toLocaleDateString("es-VE") : "Sin fecha";
-
-const storeItemsLabel = (
-  items: Array<{ store: string | null; quantity: number }> | undefined,
-) => {
-  if (!items || items.length === 0) return "Sin detalle";
-  const grouped: Record<string, number> = {};
-  for (const it of items) {
-    const store = it.store ?? "Tienda";
-    grouped[store] = (grouped[store] || 0) + it.quantity;
-  }
-  return Object.entries(grouped)
-    .map(([store, qty]) => `${store} (${qty} ítems)`)
-    .join(" & ");
-};
-
-const initials = (name: string) =>
+const getInitials = (name: string) =>
   name
-    .split(" ")
-    .filter(Boolean)
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || "?";
 
-const rowsFrom = (response: any): any[] => {
-  if (Array.isArray(response)) return response;
-  return response.results ?? response.data ?? [];
-};
-
-// Un teléfono guardado sin prefijo conocido se conserva íntegro en el campo
-// local para que la edición no lo trunque.
-const splitPhone = (phone: string | null): { code: string; local: string } => {
-  const match = phone?.match(/^(\+\d{1,3})\s+(.*)$/);
-  if (match && PHONE_PREFIXES.includes(match[1])) {
-    return { code: match[1], local: match[2] };
+const groupPaymentsByCurrency = (
+  payments: CustomerPayment[] | null | undefined,
+) => {
+  const totals = new Map<string, number>();
+  for (const payment of payments ?? []) {
+    const currency = (payment.currency ?? "").trim().toUpperCase() || "USD";
+    totals.set(currency, (totals.get(currency) ?? 0) + payment.total_payment);
   }
-  const prefixed = PHONE_PREFIXES.find((p) => phone?.startsWith(p));
-  if (prefixed) {
-    return { code: prefixed, local: phone!.slice(prefixed.length).trim() };
-  }
-  return { code: "+58", local: phone ?? "" };
+  return [...totals.entries()]
+    .map(([currency, total]) => ({ currency, total }))
+    .sort((a, b) => {
+      if (a.currency === "USD") return -1;
+      if (b.currency === "USD") return 1;
+      return a.currency.localeCompare(b.currency);
+    });
 };
 
 export const Route = createFileRoute("/clientes/$customerId")({
@@ -146,24 +100,32 @@ export const Route = createFileRoute("/clientes/$customerId")({
 
 function ClienteFicha() {
   const { customerId } = Route.useParams();
+  return <ClienteFichaLoader key={customerId} rawCustomerId={customerId} />;
+}
+
+function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
+  const id = Number(rawCustomerId);
+  const validId = Number.isInteger(id) && id > 0;
 
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [orders, setOrders] = useState<OrderRow[]>([]);
-  const [payments, setPayments] = useState<PaymentRow[]>([]);
+  const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [bcvRate, setBcvRate] = useState<number | null>(null);
   const [paymentInfo, setPaymentInfo] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(validId);
   const [error, setError] = useState(false);
+  const [notFound, setNotFound] = useState(!validId);
+  const [requestKey, setRequestKey] = useState(0);
+  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [selectedOrder, setSelectedOrder] = useState<CustomerOrder | null>(
+    null,
+  );
+
   const [copied, setCopied] = useState(false);
-  const [statementDate, setStatementDate] = useState("");
+  const [statementDate] = useState(() =>
+    new Date().toLocaleDateString("es-VE"),
+  );
 
   const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  const [formName, setFormName] = useState("");
-  const [formEmail, setFormEmail] = useState("");
-  const [formCode, setFormCode] = useState("+58");
-  const [formPhone, setFormPhone] = useState("");
 
   const copiedTimer = useRef<number | null>(null);
   useEffect(
@@ -173,124 +135,123 @@ function ClienteFicha() {
     [],
   );
 
-  const fetchCustomer = useCallback(async () => {
+  useEffect(() => {
+    if (!validId) return;
+    let cancelled = false;
+
+    void Promise.all([getCustomer(id), getCustomerOrders(id), getSettings()])
+      .then(([customerRes, ordersRes, settingsRes]) => {
+        if (cancelled) return;
+        if (customerRes.error) throw customerRes.error;
+        if (ordersRes.error) throw ordersRes.error;
+        if (settingsRes.error) throw settingsRes.error;
+
+        const customerData = customerRes.data;
+        if (!customerData) {
+          setNotFound(true);
+          return;
+        }
+        setCustomer(customerData);
+        setOrders(ordersRes.data ?? []);
+
+        const settingsRows = settingsRes.data ?? [];
+        const rateValue = settingsRows.find(
+          (s) => s.setting_key === "bcv_rate",
+        )?.setting_value;
+        const parsedRate = Number.parseFloat(rateValue ?? "");
+        setBcvRate(
+          Number.isFinite(parsedRate) && parsedRate > 0 ? parsedRate : null,
+        );
+        const paymentValue = settingsRows.find(
+          (s) => s.setting_key === "payment_info",
+        )?.setting_value;
+        setPaymentInfo(paymentValue?.trim() ? paymentValue : null);
+      })
+      .catch(() => {
+        if (!cancelled) setError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, validId, requestKey]);
+
+  const retry = () => {
     setLoading(true);
     setError(false);
-    setStatementDate(new Date().toLocaleDateString("es-VE"));
-    try {
-      const id = Number(customerId);
-
-      const customerRows = rowsFrom(
-        await neon.from("customers").select("*").eq("customer_id", id),
-      ) as Customer[];
-      setCustomer(customerRows[0] ?? null);
-
-      const orderRows = rowsFrom(
-        await neon.from("orders").select("*").eq("customer_id", id),
-      ) as OrderRow[];
-      const ordersWithItems: OrderRow[] = await Promise.all(
-        orderRows.map(async (o) => {
-          const items = rowsFrom(
-            await neon.from("order_items").select("*").eq("order_id", o.order_id),
-          );
-          return {
-            ...o,
-            items: items.map((i: any) => ({
-              store: i.store ?? null,
-              quantity: i.quantity,
-            })),
-          };
-        }),
-      );
-      setOrders(ordersWithItems);
-
-      const allPayments = rowsFrom(
-        await neon.from("payments").select("*"),
-      ) as PaymentRow[];
-      setPayments(
-        allPayments.filter(
-          (p) =>
-            p.order_id != null &&
-            ordersWithItems.some((o) => o.order_id === p.order_id),
-        ),
-      );
-
-      const settingsRows = rowsFrom(
-        await neon.from("settings").select("*"),
-      ) as SettingRow[];
-      const rateValue = settingsRows.find((s) => s.setting_key === "bcv_rate")
-        ?.setting_value;
-      const parsedRate = Number.parseFloat(rateValue ?? "");
-      setBcvRate(
-        Number.isFinite(parsedRate) && parsedRate > 0 ? parsedRate : null,
-      );
-      const paymentValue = settingsRows.find(
-        (s) => s.setting_key === "payment_info",
-      )?.setting_value;
-      setPaymentInfo(paymentValue?.trim() ? paymentValue : null);
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [customerId]);
-
-  useEffect(() => {
-    fetchCustomer();
-  }, [fetchCustomer]);
+    setNotFound(false);
+    setRequestKey((value) => value + 1);
+  };
 
   const totalInvoiced = useMemo(
-    () => orders.reduce((sum, o) => sum + Number(o.grand_total || 0), 0),
+    () => orders.reduce((sum, order) => sum + order.grand_total, 0),
     [orders],
   );
-  const paidByOrder = useMemo(() => {
-    const map: Record<number, number> = {};
-    for (const p of payments) {
-      if (p.order_id != null) {
-        map[p.order_id] = (map[p.order_id] ?? 0) + Number(p.base_amount || 0);
+
+  const paidUSDTotal = useMemo(() => {
+    let total = 0;
+    for (const order of orders) {
+      for (const payment of order.payments ?? []) {
+        if ((payment.currency ?? "").trim().toUpperCase() === "USD") {
+          total += payment.total_payment;
+        }
       }
     }
-    return map;
-  }, [payments]);
-  const totalPaid = useMemo(
-    () => Object.values(paidByOrder).reduce((sum, v) => sum + v, 0),
-    [paidByOrder],
+    return total;
+  }, [orders]);
+
+  const balanceUSD = useMemo(
+    () => Math.max(0, totalInvoiced - paidUSDTotal),
+    [totalInvoiced, paidUSDTotal],
   );
-  const balanceDue = useMemo(
-    () => Math.max(0, totalInvoiced - totalPaid),
-    [totalInvoiced, totalPaid],
-  );
+
   const activeOrders = useMemo(
     () =>
       orders.filter(
-        (o) => o.status === "pending" || o.status === "partially_paid",
+        (order) =>
+          order.status === "pending" || order.status === "partially_paid",
       ),
     [orders],
   );
-  const paidPercent =
-    totalInvoiced > 0 ? Math.round((totalPaid / totalInvoiced) * 100) : 0;
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: orders.length };
+    for (const order of orders) {
+      const status = order.status ?? "pending";
+      counts[status] = (counts[status] ?? 0) + 1;
+    }
+    return counts;
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    if (filter === "all") return orders;
+    return orders.filter((order) => order.status === filter);
+  }, [orders, filter]);
 
   const whatsappMessage = useMemo(() => {
     if (!customer) return "";
     const lines: string[] = [];
-    lines.push("CrossBorder Hub - Estado de cuenta", "");
-    lines.push(`Cliente: ${customer.name} (#CUST-${customer.customer_id})`);
-    lines.push(`Fecha: ${statementDate}`, "");
-    lines.push(`Saldo pendiente: ${formatCurrency(balanceDue)} USD`);
+    lines.push(
+      `CrossBorder Hub - Estado de cuenta - Fecha: ${statementDate}`,
+      "",
+    );
+    lines.push(`Cliente: ${customer.name}`);
+    lines.push(`Saldo pendiente: ${formatCurrency(balanceUSD)}`);
     if (bcvRate != null) {
-      lines.push(
-        `Equivalente en Bs (BCV ${bcvRate}): ${formatVES(balanceDue, bcvRate)}`,
-      );
+      lines.push(`Equivalente en ${formatVES(balanceUSD, bcvRate)}`);
     }
     lines.push("");
     if (activeOrders.length > 0) {
-      lines.push("Órdenes activas:");
-      for (const o of activeOrders) {
-        const abonado = paidByOrder[o.order_id] ?? 0;
-        const saldo = Math.max(0, Number(o.grand_total || 0) - abonado);
-        lines.push(
-          `#ORD-${o.order_id} (${storeItemsLabel(o.items)}) Total ${formatCurrency(Number(o.grand_total || 0))} | Abonado ${formatCurrency(abonado)} | Saldo ${formatCurrency(saldo)} USD`,
-        );
+      lines.push("Datos de la orden activa:");
+      for (const order of activeOrders) {
+        for (const [index, item] of order.order_items.entries()) {
+          lines.push(
+            `${index + 1}. ${item.description}\n${item.quantity} (${item.store})`,
+          );
+        }
       }
     } else {
       lines.push("Sin órdenes activas.");
@@ -303,436 +264,531 @@ function ClienteFicha() {
       "Al realizar el abono, envía la captura o el número de referencia. Gracias.",
     );
     return lines.join("\n");
-  }, [customer, activeOrders, paidByOrder, balanceDue, bcvRate, paymentInfo, statementDate]);
+  }, [customer, activeOrders, balanceUSD, bcvRate, paymentInfo, statementDate]);
 
   const whatsappUrl = customer?.phone
     ? `https://wa.me/${customer.phone.replace(/\D/g, "")}?text=${encodeURIComponent(whatsappMessage)}`
     : null;
 
   const copyText = () => {
-    navigator.clipboard.writeText(whatsappMessage);
+    navigator.clipboard.writeText(whatsappMessage).catch(() => {});
     setCopied(true);
     if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
     copiedTimer.current = window.setTimeout(() => setCopied(false), 2000);
   };
 
-  const openEdit = () => {
-    if (!customer) return;
-    setFormName(customer.name);
-    setFormEmail(customer.email ?? "");
-    const { code, local } = splitPhone(customer.phone);
-    setFormCode(code);
-    setFormPhone(local);
-    setSaveError("");
-    setEditing(true);
-  };
-
-  const handleSave = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!customer) return;
-    setSaving(true);
-    setSaveError("");
-    try {
-      await neon
-        .from("customers")
-        .update({
-          name: formName.trim(),
-          email: formEmail.trim() || null,
-          phone: formPhone.trim() ? `${formCode} ${formPhone.trim()}` : null,
-        })
-        .eq("customer_id", customer.customer_id);
-      setEditing(false);
-      await fetchCustomer();
-    } catch {
-      setSaveError("No se pudo guardar los cambios. Intenta de nuevo.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   if (loading) {
-    return (
-      <div className="flex flex-1 items-center justify-center p-8">
-        <div className="flex flex-col items-center gap-3">
-          <RefreshCw className="size-6 animate-spin text-primary" />
-          <p className="text-muted-foreground">Cargando la ficha del cliente...</p>
-        </div>
-      </div>
-    );
+    return <CustomerSkeleton />;
   }
 
-  if (error || !customer) {
+  if (error || notFound || !customer) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-        <ShieldAlert className="size-8 text-destructive" />
-        <h2 className="text-lg font-semibold">
-          {error ? "No se pudo cargar la ficha" : "Cliente no encontrado"}
-        </h2>
-        <p className="max-w-sm text-muted-foreground">
-          {error
-            ? "Verifica tu conexión e inténtalo otra vez."
-            : `El cliente #CUST-${customerId} no existe o fue eliminado del sistema.`}
+        <ShieldAlert aria-hidden="true" className="size-8 text-destructive" />
+        <h1 className="text-lg font-semibold">
+          {notFound ? "Cliente no encontrado" : "No se pudo cargar la ficha"}
+        </h1>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          {notFound
+            ? `El cliente #CUST-${rawCustomerId} no existe o fue eliminado del sistema.`
+            : "Verifica tu conexión e inténtalo otra vez."}
         </p>
         <div className="mt-3 flex gap-2">
           {error && (
-            <Button variant="outline" onClick={() => fetchCustomer()}>
+            <Button variant="outline" onClick={retry}>
               Reintentar
             </Button>
           )}
-          <Button
-            nativeButton={false}
-            render={<Link to="/clientes" />}
+          <Link
+            to="/clientes"
+            className={cn(
+              buttonVariants({ variant: "outline", className: "h-11 sm:h-9" }),
+            )}
           >
-            <ChevronLeft className="size-4 mr-2" /> Ir al directorio
-          </Button>
+            <ChevronLeft aria-hidden="true" /> Ir al directorio
+          </Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-4 py-3">
-        <div className="flex min-w-0 items-center gap-3">
+    <div className="flex min-w-0 flex-1 flex-col bg-muted/30 text-foreground">
+      {/* Barra superior limpia */}
+      <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2.5 lg:px-6">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Link
+              to="/clientes"
+              className={cn(
+                buttonVariants({
+                  variant: "ghost",
+                  size: "sm",
+                  className: "-ml-2 h-9 gap-1.5 text-foreground",
+                }),
+              )}
+            >
+              <ChevronLeft aria-hidden="true" className="size-4" /> Directorio
+            </Link>
+            <span aria-hidden="true" className="hidden text-border sm:inline">
+              /
+            </span>
+            <span className="hidden truncate font-medium text-foreground sm:inline">
+              {customer.name}
+            </span>
+          </div>
+
           <Button
             variant="outline"
             size="sm"
-            nativeButton={false}
-            render={<Link to="/clientes" />}
+            className="h-9 gap-1.5"
+            onClick={() => setEditing(true)}
           >
-            <ChevronLeft className="size-4 mr-1.5" /> Directorio
-          </Button>
-          <div className="min-w-0 truncate text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">{customer.name}</span>
-            {" / #CUST-"}
-            {customer.customer_id}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {whatsappUrl && (
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/80"
-            >
-              <MessageCircle className="size-4" /> WhatsApp
-            </a>
-          )}
-          <Button variant="outline" size="sm" onClick={copyText}>
-            <Copy className="size-4 mr-1.5" />
-            {copied ? "Copiado" : "Copiar estado"}
-          </Button>
-          <Button size="sm" onClick={openEdit}>
-            <Pencil className="size-4 mr-1.5" /> Editar
+            <Pencil aria-hidden="true" className="size-3.5" /> Editar perfil
           </Button>
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-5xl min-w-0 space-y-6 p-4">
-        <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-4">
-              <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-semibold text-primary-foreground">
-                {initials(customer.name)}
+      {/* Layout principal de 2 columnas */}
+      <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 p-4 lg:p-6">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          {/* Columna Izquierda: Ficha del cliente y métricas financieras */}
+          <aside className="space-y-4 lg:sticky lg:top-20 lg:col-span-4">
+            <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+              {/* Cabecera del perfil */}
+              <div className="flex items-start gap-3.5 p-5">
+                <div
+                  aria-hidden="true"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
+                >
+                  {getInitials(customer.name)}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h1 className="truncate text-base font-semibold tracking-tight text-foreground">
+                      {customer.name}
+                    </h1>
+                    <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+                      #{customer.customer_id}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+                    {customer.phone && (
+                      <p className="flex items-center gap-2">
+                        <Phone
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0"
+                        />
+                        <span className="truncate">{customer.phone}</span>
+                      </p>
+                    )}
+                    {customer.email && (
+                      <p className="flex items-center gap-2">
+                        <Mail
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0"
+                        />
+                        <span className="truncate">{customer.email}</span>
+                      </p>
+                    )}
+                    {!customer.phone && !customer.email && (
+                      <p>Sin datos de contacto</p>
+                    )}
+                  </div>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h1 className="break-words text-xl font-semibold">
-                  {customer.name}
-                </h1>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  #CUST-{customer.customer_id} · Registrado:{" "}
-                  {formatDate(customer.created_at)}
+
+              {/* Cuadrícula de métricas calculadas */}
+              <div className="grid grid-cols-2 divide-x divide-y divide-border border-t border-border">
+
+                <div className="p-3.5">
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    Órdenes activas
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold tabular-nums">
+                    {activeOrders.length}
+                  </p>
+                </div>
+
+                <div className="p-3.5">
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    Total órdenes
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold tabular-nums">
+                    {orders.length}
+                  </p>
+                </div>
+              </div>
+
+              {/* Acciones de estado de cuenta */}
+              <div className="space-y-2 border-t border-border p-4">
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn(
+                      buttonVariants({
+                        className:
+                          "h-10 w-full gap-2 bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500",
+                      }),
+                    )}
+                  >
+                    <MessageCircle aria-hidden="true" className="size-4" />
+                    Enviar estado por WhatsApp
+                  </a>
+                )}
+                <Button
+                  variant="outline"
+                  className="h-9 w-full gap-2"
+                  onClick={copyText}
+                >
+                  {copied ? (
+                    <>
+                      <Check
+                        aria-hidden="true"
+                        className="size-3.5 text-emerald-600"
+                      />
+                      Estado copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy aria-hidden="true" className="size-3.5" />
+                      Copiar estado de cuenta
+                    </>
+                  )}
+                </Button>
+              </div>
+            </section>
+          </aside>
+
+          {/* Columna Derecha: Historial de órdenes */}
+          <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs lg:col-span-8">
+            <div className="space-y-3 border-b border-border p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-semibold tracking-tight">
+                    Historial de órdenes
+                  </h2>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                    {filteredOrders.length}
+                  </span>
+                </div>
+              </div>
+
+              {/* Pills de filtro rápido por estado */}
+              <div
+                role="tablist"
+                aria-label="Filtrar órdenes por estado"
+                className="flex flex-wrap gap-1.5"
+              >
+                {STATUS_FILTER_OPTIONS.map((option) => {
+                  const count = statusCounts[option.value] ?? 0;
+                  const isSelected = filter === option.value;
+                  if (option.value !== "all" && count === 0) return null;
+
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      onClick={() => setFilter(option.value)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
+                        isSelected
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      <span>{option.label}</span>
+                      <span
+                        className={cn(
+                          "tabular-nums",
+                          isSelected
+                            ? "text-primary-foreground/80"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {orders.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
+                <Package
+                  aria-hidden="true"
+                  className="size-8 text-muted-foreground/50"
+                />
+                <p className="text-sm font-medium text-foreground">
+                  Sin órdenes registradas
+                </p>
+                <p className="max-w-xs text-xs text-muted-foreground">
+                  Este cliente aún no tiene órdenes asociadas en el historial.
                 </p>
               </div>
-            </div>
-            <Badge variant={balanceDue > 0 ? "destructive" : "secondary"}>
-              {balanceDue > 0 ? "Deudor activo" : "Al día"}
-            </Badge>
-          </div>
-
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <div className="flex items-start gap-3 rounded-lg border border-border p-3">
-              <Phone className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0">
-                <div className="text-xs text-muted-foreground">Teléfono</div>
-                <div className="break-words text-sm font-medium">
-                  {customer.phone || "Sin teléfono"}
-                </div>
+            ) : filteredOrders.length === 0 ? (
+              <div className="px-6 py-10 text-center">
+                <p className="text-sm text-muted-foreground">
+                  No hay órdenes con el estado seleccionado.
+                </p>
               </div>
-            </div>
-            <div className="flex items-start gap-3 rounded-lg border border-border p-3">
-              <Mail className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0">
-                <div className="text-xs text-muted-foreground">Email</div>
-                <div className="break-words text-sm font-medium">
-                  {customer.email || "Sin email"}
-                </div>
-              </div>
-            </div>
-          </div>
+            ) : (
+              <ul className="divide-y divide-border">
+                {filteredOrders.map((order) => {
+                  const items = order.order_items ?? [];
+                  const firstItem = items[0];
+                  const extraItemsCount = Math.max(0, items.length - 1);
 
-          <div className="mt-4 rounded-lg border border-border bg-muted/40 p-4">
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-              <div>
-                <div className="text-xs font-medium text-muted-foreground">
-                  Saldo pendiente
-                </div>
-                <div
-                  className={cn(
-                    "mt-1 text-3xl font-semibold",
-                    balanceDue > 0 && "text-destructive",
-                  )}
-                >
-                  {formatCurrency(balanceDue)}
-                </div>
-                {bcvRate != null && (
-                  <div className="mt-1 text-xs text-muted-foreground">
-                    Equivalente en Bs (BCV {bcvRate}):{" "}
-                    {formatVES(balanceDue, bcvRate)}
-                  </div>
-                )}
-              </div>
-            </div>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Facturado {formatCurrency(totalInvoiced)} · Pagado{" "}
-              {formatCurrency(totalPaid)} ({paidPercent}%) · {orders.length}{" "}
-              órdenes, {activeOrders.length} activas
-            </p>
-          </div>
-        </section>
+                  return (
+                    <li key={order.order_id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrder(order)}
+                        className="group flex w-full flex-col gap-3 p-4 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"
+                      >
+                        {/* Bloque izquierdo: ID, fecha y resumen real de artículos */}
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold tabular-nums">
+                              Orden #{order.order_id}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {formatStoredDate(order.order_date)}
+                            </span>
+                            <OrderStatusBadge status={order.status} />
+                          </div>
 
-        <section className="rounded-xl border border-border bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
-            <h2 className="font-semibold">Órdenes del cliente</h2>
-            <span className="text-sm text-muted-foreground">
-              {orders.length} en total, {activeOrders.length} con saldo
-            </span>
+                          {firstItem ? (
+                            <p className="truncate text-xs text-muted-foreground">
+                              <span className="font-medium text-foreground/90">
+                                {firstItem.description ||
+                                  "Artículo sin descripción"}
+                              </span>
+                              {firstItem.store ? ` · ${firstItem.store}` : ""}
+                              {extraItemsCount > 0
+                                ? ` (+${extraItemsCount} ${extraItemsCount === 1 ? "artículo más" : "artículos más"})`
+                                : ""}
+                            </p>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">
+                              Sin artículos detallados
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Bloque derecho: Total, Saldo y flecha */}
+                        <div className="flex shrink-0 items-center justify-between gap-4 border-t border-border/60 pt-2.5 sm:justify-end sm:border-t-0 sm:pt-0">
+                          <div className="sm:text-right">
+                            <p className="text-sm font-semibold tabular-nums">
+                              {formatCurrency(order.grand_total)}
+                            </p>
+                          </div>
+
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+                          />
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      </main>
+
+      <EditCustomerModal
+        open={editing}
+        setIsOpen={setEditing}
+        customer={customer}
+      />
+
+      <Dialog
+        open={selectedOrder != null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedOrder(null);
+        }}
+      >
+        {selectedOrder && <OrderDialogContent order={selectedOrder} />}
+      </Dialog>
+    </div>
+  );
+}
+
+function CustomerSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="mx-auto w-full max-w-6xl min-w-0 p-4 lg:p-6"
+    >
+      <span className="sr-only">Cargando datos del cliente</span>
+
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="rounded-xl border border-border bg-card p-5 lg:col-span-4">
+          <div className="flex items-center gap-3">
+            <div className={cn(SKELETON, "size-11 rounded-full")} />
+            <div className="flex-1 space-y-2">
+              <div className={cn(SKELETON, "h-4 w-32")} />
+              <div className={cn(SKELETON, "h-3 w-40")} />
+            </div>
           </div>
-          {orders.length === 0 ? (
-            <p className="p-5 text-sm text-muted-foreground">
-              Este cliente aún no tiene órdenes registradas. Puedes crear la
-              primera desde Órdenes &amp; Pedidos.
+          <div className="mt-5 border-t border-border pt-4">
+            <div className={cn(SKELETON, "h-3 w-24")} />
+            <div className={cn(SKELETON, "mt-2 h-8 w-36")} />
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-3 border-t border-border pt-4">
+            <div className={cn(SKELETON, "h-10 w-full")} />
+            <div className={cn(SKELETON, "h-10 w-full")} />
+            <div className={cn(SKELETON, "h-10 w-full")} />
+            <div className={cn(SKELETON, "h-10 w-full")} />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-5 lg:col-span-8">
+          <div className={cn(SKELETON, "h-5 w-36")} />
+          <div className="mt-4 space-y-3">
+            {[0, 1, 2].map((index) => (
+              <div key={index} className={cn(SKELETON, "h-16 w-full")} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OrderDialogContent({ order }: { order: CustomerOrder }) {
+  const items = order.order_items ?? [];
+  const payments = order.payments ?? [];
+  const byCurrency = groupPaymentsByCurrency(payments);
+
+  return (
+    <DialogContent className="max-h-[85dvh] max-w-lg overflow-hidden p-0 sm:max-w-xl">
+      <DialogHeader className="border-b border-border px-5 py-4 pr-12">
+        <DialogTitle className="flex flex-wrap items-center gap-2">
+          Orden #{order.order_id}
+          <OrderStatusBadge status={order.status} />
+        </DialogTitle>
+        <DialogDescription>
+          {formatStoredDate(order.order_date)}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="max-h-[calc(85dvh-8.5rem)] overflow-y-auto px-5 py-4">
+        <section aria-labelledby="order-products-title">
+          <h3 id="order-products-title" className="text-sm font-semibold">
+            Productos
+          </h3>
+          {items.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Sin productos registrados.
             </p>
           ) : (
-            <div className="min-w-0 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border bg-muted/50 text-left text-muted-foreground">
-                    <th className="p-3 font-medium">Orden</th>
-                    <th className="p-3 font-medium">Tiendas</th>
-                    <th className="p-3 font-medium whitespace-nowrap">Fecha</th>
-                    <th className="p-3 text-right font-medium">Total</th>
-                    <th className="p-3 text-right font-medium">Abonado</th>
-                    <th className="p-3 text-right font-medium">Saldo</th>
-                    <th className="p-3 font-medium">Estado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {orders.map((o) => {
-                    const abonado = paidByOrder[o.order_id] ?? 0;
-                    const saldo = Math.max(
-                      0,
-                      Number(o.grand_total || 0) - abonado,
-                    );
-                    const statusInfo =
-                      STATUS_LABELS[o.status ?? "pending"] ??
-                      STATUS_LABELS.pending;
-
-                    return (
-                      <tr key={o.order_id} className="hover:bg-accent/50">
-                        <td className="p-3 font-medium">
-                          #ORD-{o.order_id}
-                        </td>
-                        <td className="p-3 break-words">
-                          {storeItemsLabel(o.items)}
-                        </td>
-                        <td className="p-3 text-muted-foreground whitespace-nowrap">
-                          {formatDate(o.order_date)}
-                        </td>
-                        <td className="p-3 text-right font-medium whitespace-nowrap">
-                          {formatCurrency(Number(o.grand_total || 0))}
-                        </td>
-                        <td className="p-3 text-right whitespace-nowrap">
-                          {formatCurrency(abonado)}
-                        </td>
-                        <td
-                          className={cn(
-                            "p-3 text-right font-medium whitespace-nowrap",
-                            saldo > 0 ? "text-destructive" : "text-foreground",
-                          )}
-                        >
-                          {formatCurrency(saldo)}
-                        </td>
-                        <td className="p-3">
-                          <Badge variant={statusInfo.variant}>
-                            {statusInfo.label}
-                          </Badge>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <ul className="mt-2 divide-y divide-border">
+              {items.map((item) => (
+                <li
+                  key={item.item_id}
+                  className="flex items-start justify-between gap-3 py-2"
+                >
+                  <div className="min-w-0 max-h-[50dvh] overflow-y-auto">
+                    <p className="text-sm font-medium truncate">
+                      {item.description || "Sin descripción"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                      {item.store ? `${item.store} · ` : ""}
+                      {item.quantity} x {formatCurrency(item.unit_price)}
+                    </p>
+                  </div>
+                  <p className="shrink-0 text-sm font-medium tabular-nums">
+                    {formatCurrency(item.subtotal)}
+                  </p>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
 
-        <section className="rounded-xl border border-border bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
-            <h2 className="font-semibold">Pagos registrados</h2>
-            <span className="text-sm text-muted-foreground">
-              {payments.length} abonos
-            </span>
+        <section
+          aria-labelledby="order-total-title"
+          className="mt-4 border-t border-border pt-4"
+        >
+          <div className="flex items-center justify-between gap-4">
+            <h3
+              id="order-total-title"
+              className="text-sm font-semibold text-muted-foreground"
+            >
+              Total
+            </h3>
+            <p className="text-base font-semibold tabular-nums">
+              {formatCurrency(order.grand_total)}
+            </p>
           </div>
+        </section>
+
+        <section
+          aria-labelledby="order-payments-title"
+          className="mt-4 border-t border-border pt-4"
+        >
+          <h3 id="order-payments-title" className="text-sm font-semibold">
+            Pagos
+          </h3>
           {payments.length === 0 ? (
-            <p className="p-5 text-sm text-muted-foreground">
-              Aún no hay abonos asociados a las órdenes de este cliente. Los
-              pagos aparecerán aquí al registrarse.
+            <p className="mt-2 text-sm text-muted-foreground">
+              Sin pagos registrados.
             </p>
           ) : (
-            <div className="min-w-0 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border bg-muted/50 text-left text-muted-foreground">
-                    <th className="p-3 font-medium">Orden</th>
-                    <th className="p-3 font-medium whitespace-nowrap">Fecha</th>
-                    <th className="p-3 font-medium">Pago</th>
-                    <th className="p-3 text-right font-medium">
-                      Acreditado (USD)
-                    </th>
-                    <th className="p-3 font-medium">Referencia</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {payments.map((p) => (
-                    <tr key={p.payment_payment_id} className="hover:bg-accent/50">
-                      <td className="p-3 font-medium">
-                        {p.order_id != null ? `#ORD-${p.order_id}` : "Sin orden"}
-                      </td>
-                      <td className="p-3 text-muted-foreground whitespace-nowrap">
-                        {formatDate(p.payment_date)}
-                      </td>
-                      <td className="p-3">
-                        <div className="whitespace-nowrap">
-                          {p.currency}{" "}
-                          {new Intl.NumberFormat("es-VE").format(
-                            Number(p.original_amount || 0),
-                          )}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {p.payment_method}
-                          {p.exchange_rate != null &&
-                            ` · tasa ${p.exchange_rate.toFixed(2)}`}
-                        </div>
-                      </td>
-                      <td className="p-3 text-right font-medium whitespace-nowrap">
-                        {formatCurrency(Number(p.base_amount || 0))}
-                      </td>
-                      <td className="p-3 break-words text-muted-foreground">
-                        {p.reference_number || "sin referencia"}
-                      </td>
-                    </tr>
+            <>
+              <ul className="mt-2 divide-y divide-border">
+                {payments.map((payment) => (
+                  <li
+                    key={payment.payment_id}
+                    className="flex items-center justify-between gap-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm">
+                        {paymentMethodLabel(payment.payment_method)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatStoredDate(payment.payment_date)}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-sm font-medium tabular-nums">
+                      {formatMoney(payment.total_payment, payment.currency)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-2 border-t border-border pt-3">
+                <p className="text-xs text-muted-foreground">Total abonado</p>
+                <ul className="mt-1 space-y-1">
+                  {byCurrency.map(({ currency, total }) => (
+                    <li
+                      key={currency}
+                      className="flex items-center justify-between gap-3 text-sm tabular-nums"
+                    >
+                      <span className="text-muted-foreground">{currency}</span>
+                      <span className="font-medium">
+                        {formatMoney(total, currency)}
+                      </span>
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </ul>
+              </div>
+            </>
           )}
         </section>
       </div>
-
-      <Dialog
-        open={editing}
-        onOpenChange={(open) => {
-          setEditing(open);
-          if (!open) setSaveError("");
-        }}
-      >
-        <DialogContent className="max-w-md sm:max-w-lg p-0">
-          <DialogHeader className="px-6 pt-6 space-y-1.5">
-            <DialogTitle>Editar cliente</DialogTitle>
-            <DialogDescription>
-              Actualiza el nombre, el correo o el teléfono de contacto del
-              cliente.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleSave} className="p-6 space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="edit-name">Nombre completo</Label>
-                <Input
-                  id="edit-name"
-                  required
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="edit-email">Correo electrónico</Label>
-                <Input
-                  id="edit-email"
-                  type="email"
-                  value={formEmail}
-                  onChange={(e) => setFormEmail(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="edit-phone">Teléfono / WhatsApp</Label>
-              <div className="flex gap-2">
-                <Select
-                  value={formCode}
-                  onValueChange={(value) => setFormCode(value ?? "+58")}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="w-20 shrink-0"
-                    aria-label="Código de país"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="+58">+58</SelectItem>
-                    <SelectItem value="+1">+1</SelectItem>
-                    <SelectItem value="+57">+57</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Input
-                  id="edit-phone"
-                  value={formPhone}
-                  onChange={(e) => setFormPhone(e.target.value)}
-                  placeholder="414-0000000"
-                />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Déjalo vacío si el cliente no tiene teléfono registrado.
-              </p>
-            </div>
-
-            {saveError && (
-              <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-center text-sm text-destructive">
-                {saveError}
-              </div>
-            )}
-
-            <DialogFooter className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setEditing(false)}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={saving || !formName.trim()}>
-                {saving ? "Guardando..." : "Guardar cambios"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </div>
+    </DialogContent>
   );
 }

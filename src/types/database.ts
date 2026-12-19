@@ -35,30 +35,27 @@ export type Database = {
       }
       order_items: {
         Row: {
-          attachment_path: string | null
+          description: string | null
           item_id: number
           order_id: number | null
-          product_url: string | null
           quantity: number
           store: string | null
           subtotal: number
           unit_price: number
         }
         Insert: {
-          attachment_path?: string | null
+          description?: string | null
           item_id?: number
           order_id?: number | null
-          product_url?: string | null
           quantity?: number
           store?: string | null
           subtotal: number
           unit_price: number
         }
         Update: {
-          attachment_path?: string | null
+          description?: string | null
           item_id?: number
           order_id?: number | null
-          product_url?: string | null
           quantity?: number
           store?: string | null
           subtotal?: number
@@ -117,37 +114,31 @@ export type Database = {
       }
       payments: {
         Row: {
-          base_amount: number
           currency: string
-          exchange_rate: number | null
           order_id: number | null
-          original_amount: number
           payment_date: string | null
+          payment_id: number
           payment_method: string
-          payment_payment_id: number
           reference_number: string | null
+          total_payment: number
         }
         Insert: {
-          base_amount: number
           currency: string
-          exchange_rate?: number | null
           order_id?: number | null
-          original_amount: number
           payment_date?: string | null
+          payment_id?: number
           payment_method: string
-          payment_payment_id?: number
           reference_number?: string | null
+          total_payment: number
         }
         Update: {
-          base_amount?: number
           currency?: string
-          exchange_rate?: number | null
           order_id?: number | null
-          original_amount?: number
           payment_date?: string | null
+          payment_id?: number
           payment_method?: string
-          payment_payment_id?: number
           reference_number?: string | null
+          total_payment?: number
         }
         Relationships: [
           {

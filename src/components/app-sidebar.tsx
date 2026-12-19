@@ -1,9 +1,8 @@
-import * as React from "react"
-import { useLocation } from "@tanstack/react-router"
-import { Link } from "@tanstack/react-router"
-import { neon } from "../lib/neon"
-import { Badge } from "../components/ui/badge"
-import { Button } from "../components/ui/button"
+import * as React from "react";
+import { useLocation } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
+import { neon } from "../lib/neon";
+import { Button } from "../components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -11,8 +10,8 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "../components/ui/sheet"
-import { UserAvatar } from "@neondatabase/neon-js/auth/react/ui"
+} from "../components/ui/sheet";
+import { UserAvatar } from "@neondatabase/neon-js/auth/react/ui";
 import {
   LayoutGrid,
   LogOut,
@@ -22,38 +21,46 @@ import {
   Truck,
   Users,
   Wallet,
-} from "lucide-react"
-import { cn } from "cn"
+} from "lucide-react";
+import { cn } from "cn";
 
 type NavItem = {
-  to: string
-  label: string
-  icon: React.ElementType
-  trailing?: React.ReactNode
-  activeOptions?: { exact?: boolean; includeSearch?: boolean; includeHash?: boolean }
-}
+  to: string;
+  label: string;
+  icon: React.ElementType;
+  trailing?: React.ReactNode;
+  activeOptions?: {
+    exact?: boolean;
+    includeSearch?: boolean;
+    includeHash?: boolean;
+  };
+};
 
 const navItems: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: LayoutGrid, activeOptions: { exact: true } },
+  {
+    to: "/",
+    label: "Dashboard",
+    icon: LayoutGrid,
+    activeOptions: { exact: true },
+  },
   {
     to: "/ordenes",
     label: "Órdenes & Pedidos",
     icon: Truck,
-    trailing: undefined as React.ReactNode | undefined,
   },
   { to: "/clientes", label: "Clientes", icon: Users },
   { to: "/pagos", label: "Pagos & Caja", icon: Wallet },
   { to: "/configuracion", label: "Configuración", icon: Settings },
-]
+];
 
 const NavItem = ({
   item,
   location,
   onNavigate,
 }: {
-  item: NavItem
-  location: ReturnType<typeof useLocation>
-  onNavigate?: () => void
+  item: NavItem;
+  location: ReturnType<typeof useLocation>;
+  onNavigate?: () => void;
 }) => {
   const isActive =
     item.to === "/"
@@ -61,7 +68,7 @@ const NavItem = ({
       : item.to === "/ordenes"
         ? location.pathname.startsWith("/ordenes") ||
           location.pathname === "/nueva-orden"
-        : location.pathname.startsWith(item.to)
+        : location.pathname.startsWith(item.to);
 
   return (
     <Link
@@ -75,64 +82,41 @@ const NavItem = ({
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
       )}
     >
-      <div className={cn("flex items-center gap-3", isActive ? "text-primary" : "")}>
-        <item.icon className={cn("w-4 h-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />
+      <div
+        className={cn(
+          "flex items-center gap-3",
+          isActive ? "text-primary" : "",
+        )}
+      >
+        <item.icon
+          className={cn(
+            "w-4 h-4 shrink-0",
+            isActive ? "text-primary" : "text-muted-foreground",
+          )}
+        />
         <span className="whitespace-nowrap">{item.label}</span>
       </div>
       <div className="shrink-0">{item.trailing}</div>
     </Link>
-  )
-}
+  );
+};
 
 type AppSidebarProps = {
-  mobile?: boolean
-  onNavigate?: () => void
-}
+  mobile?: boolean;
+  onNavigate?: () => void;
+};
 
 export const AppSidebar = ({ mobile = false, onNavigate }: AppSidebarProps) => {
-  const location = useLocation()
-  const { data: session } = neon.auth.useSession()
-  const [ordersCount, setOrdersCount] = React.useState<number | null>(null)
-  const [ordersLoading, setOrdersLoading] = React.useState(false)
-  const [ordersError, setOrdersError] = React.useState(false)
-
-  React.useEffect(() => {
-    let cancelled = false
-
-    const loadOrdersCount = async () => {
-      setOrdersLoading(true)
-      setOrdersError(false)
-      try {
-        const { count } = await neon
-          .from("orders")
-          .select("order_id", { count: "exact", head: true })
-        if (!cancelled) setOrdersCount(count ?? 0)
-      } catch {
-        if (!cancelled) setOrdersError(true)
-      } finally {
-        if (!cancelled) setOrdersLoading(false)
-      }
-    }
-
-    const handleOrdersChanged = () => {
-      void loadOrdersCount()
-    }
-
-    loadOrdersCount()
-    window.addEventListener("orders:changed", handleOrdersChanged)
-    return () => {
-      cancelled = true
-      window.removeEventListener("orders:changed", handleOrdersChanged)
-    }
-  }, [])
+  const location = useLocation();
+  const { data: session } = neon.auth.useSession();
 
   const handleSignOut = () => {
-    void neon.auth.signOut()
-  }
+    void neon.auth.signOut();
+  };
 
-  const user = session?.user
-  const displayName = user?.name || user?.email || "Usuario"
-  const displayEmail = user?.email
+  const user = session?.user;
+  const displayName = user?.name || user?.email || "Usuario";
+  const displayEmail = user?.email;
 
   return (
     <aside
@@ -144,33 +128,34 @@ export const AppSidebar = ({ mobile = false, onNavigate }: AppSidebarProps) => {
       <div>
         <div className="mb-6 flex items-center gap-3">
           <div className="rounded-xl bg-sidebar-accent p-2.5">
-            <Store className="h-5 w-5 text-sidebar-accent-foreground" aria-hidden="true" />
+            <Store
+              className="h-5 w-5 text-sidebar-accent-foreground"
+              aria-hidden="true"
+            />
           </div>
           <div>
-            <div className="text-base font-bold text-foreground">CrossBorder Hub</div>
-            <div className="text-xs text-muted-foreground">Operaciones & Finanzas</div>
+            <div className="text-base font-bold text-foreground">
+              CrossBorder Hub
+            </div>
+            <div className="text-xs text-muted-foreground">
+              Operaciones & Finanzas
+            </div>
           </div>
         </div>
 
-        <nav aria-label="Navegación principal" className="flex flex-col space-y-1">
+        <nav
+          aria-label="Navegación principal"
+          className="flex flex-col space-y-1"
+        >
           {navItems.map((item) => {
-            const isOrdenes = item.to === "/ordenes"
-            const trailing =
-              isOrdenes &&
-              ordersCount != null &&
-              !ordersLoading &&
-              !ordersError &&
-              ordersCount > 0
-                ? <Badge variant="secondary">{ordersCount}</Badge>
-                : item.trailing
             return (
               <NavItem
                 key={item.to}
-                item={{ ...item, trailing }}
+                item={{ ...item }}
                 location={location}
                 onNavigate={onNavigate}
               />
-            )
+            );
           })}
         </nav>
       </div>
@@ -196,7 +181,7 @@ export const AppSidebar = ({ mobile = false, onNavigate }: AppSidebarProps) => {
               <div className="text-xs font-semibold leading-none text-foreground">
                 {displayName}
               </div>
-              <div className="mt-0.5 max-w-[140px] truncate text-[11px] leading-none text-muted-foreground">
+              <div className="mt-0.5 max-w-35 truncate text-[11px] leading-none text-muted-foreground">
                 {displayEmail}
               </div>
             </div>
@@ -208,19 +193,24 @@ export const AppSidebar = ({ mobile = false, onNavigate }: AppSidebarProps) => {
         </div>
       </div>
     </aside>
-  )
-}
+  );
+};
 
 export const MobileAppHeader = () => {
-  const [open, setOpen] = React.useState(false)
+  const [open, setOpen] = React.useState(false);
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-background px-4 md:hidden">
       <Link to="/" className="flex min-h-11 items-center gap-2.5">
         <span className="rounded-lg bg-sidebar-accent p-2">
-          <Store className="size-4 text-sidebar-accent-foreground" aria-hidden="true" />
+          <Store
+            className="size-4 text-sidebar-accent-foreground"
+            aria-hidden="true"
+          />
         </span>
-        <span className="text-sm font-bold text-foreground">CrossBorder Hub</span>
+        <span className="text-sm font-bold text-foreground">
+          CrossBorder Hub
+        </span>
       </Link>
 
       <Sheet open={open} onOpenChange={setOpen}>
@@ -248,5 +238,5 @@ export const MobileAppHeader = () => {
         </SheetContent>
       </Sheet>
     </header>
-  )
-}
+  );
+};
