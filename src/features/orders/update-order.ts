@@ -1,5 +1,5 @@
 import { neon } from "../../lib/neon"
-import { itemSubtotal, toDateInputValue } from "./calculations"
+import { itemSubtotal } from "./calculations"
 import { hasError, rowsFrom } from "./data"
 import type {
   CustomerOption,
@@ -14,7 +14,7 @@ type UpdateOrderInput = {
   order: OrderRecord
   originalItems: DbOrderItem[]
   customer: CustomerOption
-  orderDate: Date
+  orderDate: string
   status: OrderStatus
   discount: number
   items: OrderItemDraft[]
@@ -24,8 +24,7 @@ type UpdateOrderInput = {
 const draftToRow = (item: OrderItemDraft, orderId: number) => ({
   order_id: orderId,
   store: item.store,
-  product_url: item.product_url,
-  attachment_path: item.attachment_path || null,
+  description: item.description.trim(),
   quantity: item.quantity,
   unit_price: item.unit_price,
   subtotal: itemSubtotal(item),
@@ -42,7 +41,7 @@ const orderValues = ({
   "customer" | "orderDate" | "status" | "discount" | "totals"
 >) => ({
   customer_id: customer.customer_id,
-  order_date: toDateInputValue(orderDate),
+  order_date: orderDate,
   status,
   products_total: totals.productsTotal,
   total_commission: totals.totalCommission,
@@ -66,8 +65,7 @@ const restoreSnapshot = async ({
         originalItems.map((item) => ({
           order_id: order.order_id,
           store: item.store,
-          product_url: item.product_url,
-          attachment_path: item.attachment_path,
+          description: item.description,
           quantity: item.quantity,
           unit_price: item.unit_price,
           subtotal: item.subtotal,
@@ -94,11 +92,8 @@ const restoreSnapshot = async ({
       })
       .eq("order_id", order.order_id)
       .select("order_id")
-    if (
-      hasError(orderResponse) ||
-      rowsFrom(orderResponse).length !== 1
-    ) {
-      throw new Error("No se pudo restaurar la orden.")
+    if (hasError(orderResponse) || rowsFrom(orderResponse).length !== 1) {
+      throw new Error("No se pudo restaurar el pedido.")
     }
 
     return true
@@ -116,7 +111,9 @@ export const updateOrderWithItems = async ({
   discount,
   items,
   totals,
-}: UpdateOrderInput): Promise<{ ok: true } | { ok: false; rollbackFailed: boolean }> => {
+}: UpdateOrderInput): Promise<
+  { ok: true } | { ok: false; rollbackFailed: boolean }
+> => {
   const originalIds = new Set(originalItems.map((item) => item.item_id))
   const currentIds = new Set(
     items
@@ -124,7 +121,9 @@ export const updateOrderWithItems = async ({
       .filter((itemId): itemId is number => itemId != null),
   )
 
-  const removedIds = [...originalIds].filter((itemId) => !currentIds.has(itemId))
+  const removedIds = [...originalIds].filter(
+    (itemId) => !currentIds.has(itemId),
+  )
   const updatedItems = items.filter((item) => item.item_id != null)
   const newItems = items.filter((item) => item.item_id == null)
 
@@ -163,13 +162,11 @@ export const updateOrderWithItems = async ({
 
     const orderResponse = await neon
       .from("orders")
-      .update(
-        orderValues({ customer, orderDate, status, discount, totals }),
-      )
+      .update(orderValues({ customer, orderDate, status, discount, totals }))
       .eq("order_id", order.order_id)
       .select("order_id")
     if (hasError(orderResponse) || rowsFrom(orderResponse).length !== 1) {
-      throw new Error("No se pudo actualizar la orden.")
+      throw new Error("No se pudo actualizar el pedido.")
     }
 
     return { ok: true }

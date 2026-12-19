@@ -30,17 +30,6 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
 
 export const ACTIVE_STATUSES: OrderStatus[] = ["pending", "partially_paid"]
 
-export type StatusFilter = "all" | "active" | OrderStatus
-
-export const STATUS_FILTER_OPTIONS: Array<{
-  value: StatusFilter
-  label: string
-}> = [
-  { value: "all", label: "Todos los estados" },
-  { value: "active", label: "Solo activos" },
-  ...ORDER_STATUS_OPTIONS,
-]
-
 export const rowsFrom = <T,>(response: unknown): T[] => {
   if (Array.isArray(response)) return response as T[]
   if (!response || typeof response !== "object") return []
@@ -67,8 +56,7 @@ const normalizeOrder = (order: OrderRecord): OrderRecord => ({
   ...order,
   products_total: numeric(order.products_total),
   total_commission: numeric(order.total_commission),
-  discount:
-    order.discount == null ? null : numeric(order.discount),
+  discount: order.discount == null ? null : numeric(order.discount),
   grand_total: numeric(order.grand_total),
 })
 
@@ -81,10 +69,7 @@ const normalizeItem = (item: DbOrderItem): DbOrderItem => ({
 
 const normalizePayment = (payment: PaymentRecord): PaymentRecord => ({
   ...payment,
-  original_amount: numeric(payment.original_amount),
-  exchange_rate:
-    payment.exchange_rate == null ? null : numeric(payment.exchange_rate),
-  base_amount: numeric(payment.base_amount),
+  total_payment: numeric(payment.total_payment),
 })
 
 export type SettingsResult =
@@ -96,6 +81,13 @@ type SettingRow = {
   setting_value: string
 }
 
+const normalizeList = (value: string | undefined) =>
+  value
+    ?.split(",")
+    .map((entry) => entry.trim().toUpperCase())
+    .filter(Boolean)
+    .filter((entry, index, all) => all.indexOf(entry) === index) ?? []
+
 export const loadOrderSettings = async (): Promise<SettingsResult> => {
   try {
     const response = await neon.from("settings").select("*")
@@ -106,43 +98,37 @@ export const loadOrderSettings = async (): Promise<SettingsResult> => {
       (row) => row.setting_key === "product_commission",
     )
     const storesRow = rows.find((row) => row.setting_key === "stores")
+    const coinsRow = rows.find((row) => row.setting_key === "coins")
 
     if (!commissionRow || !storesRow) {
       return {
         ok: false,
-        message:
-          "Faltan product_commission o stores en la configuración de la tienda.",
+        message: "Faltan Envío o Tiendas en la configuración.",
       }
     }
 
-    const commissionPerProduct = parseDecimal(commissionRow.setting_value)
-    const stores = storesRow.setting_value
-      .split(",")
-      .map((store) => store.trim())
-      .filter(Boolean)
-      .filter((store, index, all) => all.indexOf(store) === index)
+    const shippingPerProduct = parseDecimal(commissionRow.setting_value)
+    const stores = normalizeList(storesRow.setting_value)
 
-    if (!Number.isFinite(commissionPerProduct) || commissionPerProduct < 0) {
+    if (!Number.isFinite(shippingPerProduct) || shippingPerProduct < 0) {
       return {
         ok: false,
-        message:
-          "La comisión por producto debe ser un número igual o mayor que cero.",
+        message: "El Envío por producto debe ser un número igual o mayor que cero.",
       }
     }
 
     if (stores.length === 0) {
-      return {
-        ok: false,
-        message: "La configuración no contiene tiendas disponibles.",
-      }
+      return { ok: false, message: "La configuración no contiene tiendas." }
     }
 
-    return { ok: true, settings: { commissionPerProduct, stores } }
+    const coins = normalizeList(coinsRow?.setting_value ?? "USD")
+    const withUSD = coins.includes("USD") ? coins : ["USD", ...coins]
+
+    return { ok: true, settings: { shippingPerProduct, stores, coins: withUSD } }
   } catch {
     return {
       ok: false,
-      message:
-        "No se pudieron cargar la comisión y las tiendas. Revisa la conexión.",
+      message: "No se pudieron cargar Envío y tiendas. Revisa la conexión.",
     }
   }
 }
@@ -219,12 +205,12 @@ export const loadOrderDetail = async (
       hasError(itemsResponse) ||
       hasError(paymentsResponse)
     ) {
-      throw new Error("No se pudo leer la orden.")
+      throw new Error("No se pudo leer el pedido.")
     }
 
     const [order] = rowsFrom<OrderRecord>(orderResponse)
     if (!order) {
-      return { ok: false, message: "La orden no existe." }
+      return { ok: false, message: "El pedido no existe." }
     }
 
     let customer: CustomerOption | null = null
@@ -255,15 +241,7 @@ export const loadOrderDetail = async (
   } catch {
     return {
       ok: false,
-      message: "No se pudo cargar la orden. Revisa la conexión.",
+      message: "No se pudo cargar el pedido. Revisa la conexión.",
     }
-  }
-}
-
-export const productHostname = (value: string) => {
-  try {
-    return new URL(value).hostname.replace(/^www\./, "")
-  } catch {
-    return value
   }
 }

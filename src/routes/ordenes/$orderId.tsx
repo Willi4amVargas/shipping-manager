@@ -2,16 +2,20 @@ import { useEffect, useState } from "react"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft, PackageSearch, RefreshCw, ShieldAlert } from "lucide-react"
 import { cn } from "cn"
+import { neon } from "../../lib/neon"
 import { Button, buttonVariants } from "../../components/ui/button"
 import {
+  hasError,
   loadOrderDetail,
   loadOrderSettings,
 } from "../../features/orders/data"
 import { OrderDetailView } from "../../features/orders/order-detail-view"
 import { OrderEditForm } from "../../features/orders/order-edit-form"
+import { PaymentDialog } from "../../features/payments/payment-dialog"
 import type {
   OrderDetailData,
   OrderSettings,
+  OrderStatus,
 } from "../../features/orders/types"
 
 export const Route = createFileRoute("/ordenes/$orderId")({
@@ -39,6 +43,9 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
   const [editError, setEditError] = useState("")
   const [detailNotice, setDetailNotice] = useState("")
 
+  const [paymentOpen, setPaymentOpen] = useState(false)
+  const [statusSaving, setStatusSaving] = useState(false)
+
   useEffect(() => {
     if (!validId) return
     let cancelled = false
@@ -49,7 +56,7 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
         setDetail(result.detail)
         setNotFound(false)
         setErrorMessage("")
-      } else if (result.message === "La orden no existe.") {
+      } else if (result.message === "El pedido no existe.") {
         setDetail(null)
         setNotFound(true)
         setErrorMessage("")
@@ -99,12 +106,27 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
     setRequestKey((value) => value + 1)
   }
 
-  const handleSaved = () => {
-    reloadDetail()
+  const handlePaymentSaved = (notice?: string) => {
+    reloadDetail(notice ?? "")
   }
 
-  const handleSaveFailed = (message: string) => {
-    reloadDetail(message)
+  const handleStatusChange = async (status: OrderStatus) => {
+    if (!detail) return
+    setStatusSaving(true)
+    setDetailNotice("")
+    try {
+      const response = await neon
+        .from("orders")
+        .update({ status })
+        .eq("order_id", orderId)
+        .select("order_id")
+      if (hasError(response)) throw response.error
+      reloadDetail()
+    } catch {
+      setDetailNotice("No se pudo cambiar el estado.")
+    } finally {
+      setStatusSaving(false)
+    }
   }
 
   if (notFound) {
@@ -115,9 +137,9 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
           className="size-8 text-muted-foreground"
         />
         <div>
-          <h1 className="text-lg font-semibold">Orden no encontrada</h1>
+          <h1 className="text-lg font-semibold">Pedido no encontrado</h1>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            El identificador no corresponde a una orden disponible.
+            El identificador no corresponde a un pedido disponible.
           </p>
         </div>
         <Link
@@ -130,7 +152,7 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
           )}
         >
           <ArrowLeft aria-hidden="true" />
-          Volver a órdenes
+          Volver a pedidos
         </Link>
       </div>
     )
@@ -143,7 +165,7 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
           aria-hidden="true"
           className="size-6 animate-spin text-primary motion-reduce:animate-none"
         />
-        <p className="text-sm text-muted-foreground">Cargando la orden...</p>
+        <p className="text-sm text-muted-foreground">Cargando el pedido...</p>
       </div>
     )
   }
@@ -153,9 +175,9 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <ShieldAlert aria-hidden="true" className="size-7 text-destructive" />
         <div>
-          <h1 className="text-lg font-semibold">No se pudo abrir la orden</h1>
+          <h1 className="text-lg font-semibold">No se pudo abrir el pedido</h1>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            {errorMessage || "La orden no está disponible."}
+            {errorMessage || "El pedido no está disponible."}
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -169,7 +191,7 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
             )}
           >
             <ArrowLeft aria-hidden="true" />
-            Volver a órdenes
+            Volver a pedidos
           </Link>
           <Button variant="outline" className="h-11 sm:h-9" onClick={retry}>
             Reintentar
@@ -186,19 +208,31 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
         detail={detail}
         settings={settings}
         onCancel={() => setEditing(false)}
-        onSaved={handleSaved}
-        onSaveFailed={handleSaveFailed}
+        onSaved={() => reloadDetail()}
+        onSaveFailed={(message) => reloadDetail(message)}
       />
     )
   }
 
   return (
-    <OrderDetailView
-      detail={detail}
-      onEdit={() => void startEditing()}
-      preparingEdit={preparingEdit}
-      editError={editError}
-      notice={detailNotice}
-    />
+    <>
+      <OrderDetailView
+        detail={detail}
+        onEdit={() => void startEditing()}
+        preparingEdit={preparingEdit}
+        editError={editError}
+        notice={detailNotice}
+        onChargePayment={() => setPaymentOpen(true)}
+        onStatusChange={handleStatusChange}
+        statusSaving={statusSaving}
+      />
+      <PaymentDialog
+        open={paymentOpen}
+        onOpenChange={setPaymentOpen}
+        orderId={detail.order.order_id}
+        status={detail.order.status}
+        onSaved={handlePaymentSaved}
+      />
+    </>
   )
 }

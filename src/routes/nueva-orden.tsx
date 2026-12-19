@@ -3,29 +3,22 @@ import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft, RefreshCw, ShieldAlert } from "lucide-react"
 import { neon } from "../lib/neon"
 import { Button } from "../components/ui/button"
+import { Label } from "../components/ui/label"
 import {
   calculateOrderTotals,
   formatCurrency,
-  getDiscountState,
   itemSubtotal,
   toDateInputValue,
 } from "../features/orders/calculations"
-import {
-  hasError,
-  loadOrderSettings,
-  rowsFrom,
-} from "../features/orders/data"
-import { OrderGeneralFields } from "../features/orders/order-general-fields"
-import { OrderItemsEditor } from "../features/orders/order-items-editor"
-import {
-  OrderGrandTotal,
-  OrderTotalsBreakdown,
-} from "../features/orders/order-totals"
+import { CustomerCombobox } from "../features/orders/customer-combobox"
+import { CustomerFormDialog } from "./clientes/-components/CustomerFormDialog"
+import { hasError, loadOrderSettings, rowsFrom } from "../features/orders/data"
+import { OrderItemsForm } from "../features/orders/order-items-form"
+import { GrandTotal, TotalsSummary } from "../features/orders/order-totals"
 import type {
   CustomerOption,
   OrderItemDraft,
   OrderSettings,
-  OrderStatus,
   SavedOrder,
 } from "../features/orders/types"
 
@@ -41,9 +34,7 @@ function NuevaOrden() {
 
   const [customer, setCustomer] = useState<CustomerOption | null>(null)
   const [customerPickerKey, setCustomerPickerKey] = useState(0)
-  const [orderDate, setOrderDate] = useState(() => new Date())
-  const [status, setStatus] = useState<OrderStatus>("pending")
-  const [discountInput, setDiscountInput] = useState("0")
+  const [createCustomerOpen, setCreateCustomerOpen] = useState(false)
   const [items, setItems] = useState<OrderItemDraft[]>([])
 
   const [saving, setSaving] = useState(false)
@@ -76,22 +67,16 @@ function NuevaOrden() {
     setSettingsRequest((value) => value + 1)
   }
 
-  const discount = getDiscountState(discountInput)
   const totals = useMemo(
-    () =>
-      calculateOrderTotals(
-        items,
-        discount.safeValue,
-        settings?.commissionPerProduct ?? 0,
-      ),
-    [items, discount.safeValue, settings],
+    () => calculateOrderTotals(items, 0, settings?.shippingPerProduct ?? 0),
+    [items, settings],
   )
 
   const canSubmit =
     Boolean(settings) &&
     Boolean(customer) &&
     items.length > 0 &&
-    discount.valid &&
+    items.every((item) => item.description.trim() && item.unit_price > 0) &&
     !saving
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -104,15 +89,15 @@ function NuevaOrden() {
       return
     }
     if (!customer) {
-      setSaveError("Selecciona un cliente antes de crear la orden.")
+      setSaveError("Selecciona un cliente antes de crear el pedido.")
       return
     }
     if (items.length === 0) {
-      setSaveError("Agrega al menos un producto antes de crear la orden.")
+      setSaveError("Agrega al menos un producto antes de crear el pedido.")
       return
     }
-    if (!discount.valid) {
-      setSaveError("El descuento debe ser un número entre 0 y 100.")
+    if (items.some((item) => !item.description.trim() || item.unit_price <= 0)) {
+      setSaveError("Cada producto necesita descripción y un precio mayor que cero.")
       return
     }
 
@@ -125,11 +110,11 @@ function NuevaOrden() {
         .from("orders")
         .insert({
           customer_id: customer.customer_id,
-          order_date: toDateInputValue(orderDate),
-          status,
+          order_date: toDateInputValue(new Date()),
+          status: "pending",
           products_total: totals.productsTotal,
           total_commission: totals.totalCommission,
-          discount: discount.safeValue,
+          discount: 0,
           grand_total: totals.grandTotal,
         })
         .select("order_id")
@@ -139,7 +124,7 @@ function NuevaOrden() {
       const orderRows = rowsFrom<{ order_id: number }>(orderResponse)
       const orderId = Number(orderRows[0]?.order_id)
       if (!Number.isInteger(orderId) || orderId <= 0) {
-        throw new Error("La orden se insertó sin devolver un identificador.")
+        throw new Error("El pedido se insertó sin devolver un identificador.")
       }
       createdOrderId = orderId
 
@@ -149,8 +134,7 @@ function NuevaOrden() {
           items.map((item) => ({
             order_id: orderId,
             store: item.store,
-            product_url: item.product_url,
-            attachment_path: item.attachment_path || null,
+            description: item.description.trim(),
             quantity: item.quantity,
             unit_price: item.unit_price,
             subtotal: itemSubtotal(item),
@@ -160,16 +144,13 @@ function NuevaOrden() {
 
       if (hasError(itemResponse)) throw itemResponse.error
       if (rowsFrom(itemResponse).length !== items.length) {
-        throw new Error("No se guardaron todos los productos de la orden.")
+        throw new Error("No se guardaron todos los productos del pedido.")
       }
 
       setSavedOrder({ orderId, grandTotal: totals.grandTotal })
       window.dispatchEvent(new Event("orders:changed"))
       setCustomer(null)
       setCustomerPickerKey((value) => value + 1)
-      setOrderDate(new Date())
-      setStatus("pending")
-      setDiscountInput("0")
       setItems([])
     } catch {
       if (createdOrderId !== null) {
@@ -187,8 +168,8 @@ function NuevaOrden() {
 
       setSaveError(
         rollbackFailed && createdOrderId !== null
-          ? `No se guardaron los productos. La orden #${createdOrderId} pudo quedar incompleta; revísala antes de continuar.`
-          : "No se pudo crear la orden. Tus datos siguen aquí para intentarlo de nuevo.",
+          ? `No se guardaron los productos. El pedido #${createdOrderId} pudo quedar incompleto; revísalo antes de continuar.`
+          : "No se pudo crear el pedido. Tus datos siguen aquí para intentarlo de nuevo.",
       )
     } finally {
       setSaving(false)
@@ -203,7 +184,7 @@ function NuevaOrden() {
           className="size-6 animate-spin text-primary motion-reduce:animate-none"
         />
         <p className="text-sm text-muted-foreground">
-          Cargando tiendas y comisión...
+          Cargando tiendas y Envío...
         </p>
       </div>
     )
@@ -214,10 +195,10 @@ function NuevaOrden() {
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <ShieldAlert aria-hidden="true" className="size-7 text-destructive" />
         <div>
-          <h1 className="text-lg font-semibold">No se puede crear una orden</h1>
+          <h1 className="text-lg font-semibold">No se puede crear un pedido</h1>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
             {settingsError ||
-              "La configuración de tiendas y comisión no está disponible."}
+              "La configuración de tiendas y Envío no está disponible."}
           </p>
         </div>
         <Button
@@ -237,57 +218,35 @@ function NuevaOrden() {
         <header className="shrink-0 border-b border-border px-4 py-3 lg:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="text-xl font-semibold tracking-tight">
-                Nueva orden
-              </h1>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                Elige el cliente y agrega los productos del pedido.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {savedOrder && (
-                <p
-                  role="status"
-                  className="rounded-lg bg-primary/10 px-3 py-2 text-sm text-foreground"
-                >
-                  Orden #{savedOrder.orderId} creada por{" "}
-                  <strong className="font-semibold">
-                    {formatCurrency(savedOrder.grandTotal)}
-                  </strong>
-                  .
-                </p>
-              )}
               <Link
                 to="/ordenes"
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:min-h-9"
+                className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground sm:min-h-9"
               >
                 <ArrowLeft aria-hidden="true" className="size-4" />
-                Volver a órdenes
+                Volver a pedidos
               </Link>
+              <h1 className="mt-1 text-xl font-semibold tracking-tight">
+                Nuevo pedido
+              </h1>
             </div>
           </div>
 
-          <OrderGeneralFields
-            customer={customer}
-            onCustomerChange={(selected) => {
-              setCustomer(selected)
-              setSavedOrder(null)
-            }}
-            customerPickerKey={customerPickerKey}
-            orderDate={orderDate}
-            onOrderDateChange={setOrderDate}
-            status={status}
-            onStatusChange={setStatus}
-            discountInput={discountInput}
-            onDiscountChange={(value) => {
-              setDiscountInput(value)
-              setSavedOrder(null)
-            }}
-            disabled={saving}
-          />
+          <div className="mt-3 max-w-md space-y-1.5">
+            <Label htmlFor="order-customer">Cliente</Label>
+            <CustomerCombobox
+              key={customerPickerKey}
+              selected={customer}
+              onSelect={(selected) => {
+                setCustomer(selected)
+                setSavedOrder(null)
+              }}
+              onCreateCustomer={() => setCreateCustomerOpen(true)}
+              disabled={saving}
+            />
+          </div>
         </header>
 
-        <OrderItemsEditor
+        <OrderItemsForm
           items={items}
           onChange={(nextItems) => {
             setItems(nextItems)
@@ -299,25 +258,26 @@ function NuevaOrden() {
 
         <footer className="shrink-0 border-t border-border bg-card px-4 py-3 lg:px-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-            <OrderTotalsBreakdown
-              totals={totals}
-              discountPercent={discount.safeValue}
-              commissionPerProduct={settings.commissionPerProduct}
-            />
+            <TotalsSummary totals={totals} discountPercent={0} />
             <div className="flex items-end justify-between gap-4 sm:shrink-0">
-              <OrderGrandTotal value={totals.grandTotal} />
+              <GrandTotal value={totals.grandTotal} />
               <Button
                 type="submit"
                 className="h-11 min-w-36 px-4"
                 disabled={!canSubmit}
               >
-                {saving ? "Creando orden..." : "Crear orden"}
+                {saving ? "Creando..." : "Crear pedido"}
               </Button>
             </div>
           </div>
 
           <div className="mt-2 min-h-5 text-xs">
-            {saveError ? (
+            {savedOrder ? (
+              <p role="status" className="text-primary">
+                Pedido #{savedOrder.orderId} creado por{" "}
+                {formatCurrency(savedOrder.grandTotal)}.
+              </p>
+            ) : saveError ? (
               <p role="alert" className="text-destructive">
                 {saveError}
               </p>
@@ -327,14 +287,21 @@ function NuevaOrden() {
                   ? "Agrega al menos un producto para continuar."
                   : !customer
                     ? "Selecciona un cliente para continuar."
-                    : !discount.valid
-                      ? "El descuento debe estar entre 0 y 100."
-                      : "Los totales se guardarán junto con la orden."}
+                    : "Los totales se guardarán junto con el pedido."}
               </p>
             )}
           </div>
         </footer>
       </form>
+
+      <CustomerFormDialog
+        open={createCustomerOpen}
+        onOpenChange={setCreateCustomerOpen}
+        onSaved={(created) => {
+          setCustomer(created)
+          setSavedOrder(null)
+        }}
+      />
     </div>
   )
 }

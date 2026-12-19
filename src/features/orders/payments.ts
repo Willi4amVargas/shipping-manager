@@ -6,46 +6,24 @@ export type CurrencyTotal = {
   amount: number
 }
 
-export type PaymentSummary = {
-  byCurrency: CurrencyTotal[]
-  paidBase: number
-  balanceDue: number
-  credit: number
-}
-
-export const summarizePayments = (
-  payments: PaymentRecord[],
-  grandTotal: number,
-): PaymentSummary => {
-  const currencyTotals = new Map<string, number>()
-  let paidBase = 0
-
-  for (const payment of payments) {
-    const currency = payment.currency?.trim().toUpperCase() || "USD"
-    const originalAmount = Number(payment.original_amount) || 0
-    const baseAmount = Number(payment.base_amount) || 0
-
-    currencyTotals.set(
+export const groupPaymentsByCurrency = (
+  payments: PaymentRecord[] | null | undefined,
+): CurrencyTotal[] => {
+  const totals = new Map<string, number>()
+  for (const payment of payments ?? []) {
+    const currency = (payment.currency ?? "").trim().toUpperCase() || "USD"
+    totals.set(
       currency,
-      roundMoney((currencyTotals.get(currency) ?? 0) + originalAmount),
+      roundMoney((totals.get(currency) ?? 0) + Number(payment.total_payment || 0)),
     )
-    paidBase += baseAmount
   }
-
-  paidBase = roundMoney(paidBase)
-
-  return {
-    byCurrency: [...currencyTotals.entries()]
-      .map(([currency, amount]) => ({ currency, amount }))
-      .sort((a, b) => {
-        if (a.currency === "USD") return -1
-        if (b.currency === "USD") return 1
-        return a.currency.localeCompare(b.currency)
-      }),
-    paidBase,
-    balanceDue: roundMoney(Math.max(0, grandTotal - paidBase)),
-    credit: roundMoney(Math.max(0, paidBase - grandTotal)),
-  }
+  return [...totals.entries()]
+    .map(([currency, amount]) => ({ currency, amount }))
+    .sort((a, b) => {
+      if (a.currency === "USD") return -1
+      if (b.currency === "USD") return 1
+      return a.currency.localeCompare(b.currency)
+    })
 }
 
 export const formatAmount = (value: number) =>
@@ -67,24 +45,27 @@ export const formatMoney = (value: number, currency: string) => {
   }
 }
 
-export const storedDateToDate = (value: string | null) => {
-  if (!value) return new Date()
-  const datePart = value.slice(0, 10)
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart)
-  if (!match) return new Date()
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-}
-
 export const formatStoredDate = (value: string | null) => {
   if (!value) return "Sin fecha"
-  const datePart = value.slice(0, 10)
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart)
-  if (!match) return value
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  const date = new Date(value.slice(0, 10).replace(/-/g, "/"))
+  if (Number.isNaN(date.getTime())) return value
   return new Intl.DateTimeFormat("es-VE", {
     day: "2-digit",
     month: "short",
     year: "numeric",
+  }).format(date)
+}
+
+export const formatStoredDateTime = (value: string | null) => {
+  if (!value) return "Sin fecha"
+  const date = new Date(value.replace(" ", "T"))
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat("es-VE", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   }).format(date)
 }
 
@@ -98,6 +79,7 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
 }
 
 export const paymentMethodLabel = (value: string) => {
+  if (!value.trim()) return "Sin método"
   const normalized = value.trim().toLowerCase()
   return (
     PAYMENT_METHOD_LABELS[normalized] ??

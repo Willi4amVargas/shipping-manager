@@ -14,7 +14,6 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as ClientesRouteRouteImport } from './routes/clientes/route'
 import { Route as ConfiguracionRouteImport } from './routes/configuracion'
 import { Route as NuevaOrdenRouteImport } from './routes/nueva-orden'
-import { Route as PagosRouteImport } from './routes/pagos'
 import { Route as AccountPathnameRouteImport } from './routes/account.$pathname'
 import { Route as AuthPathnameRouteImport } from './routes/auth.$pathname'
 import { Route as ClientesIndexRouteImport } from './routes/clientes/index'
@@ -45,11 +44,6 @@ const ConfiguracionRoute = ConfiguracionRouteImport.update({
 const NuevaOrdenRoute = NuevaOrdenRouteImport.update({
   id: '/nueva-orden',
   path: '/nueva-orden',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PagosRoute = PagosRouteImport.update({
-  id: '/pagos',
-  path: '/pagos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccountPathnameRoute = AccountPathnameRouteImport.update({
@@ -89,7 +83,6 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/configuracion': typeof ConfiguracionRoute
   '/nueva-orden': typeof NuevaOrdenRoute
-  '/pagos': typeof PagosRoute
   '/account/$pathname': typeof AccountPathnameRoute
   '/auth/$pathname': typeof AuthPathnameRoute
   '/clientes/$customerId': typeof ClientesCustomerIdRoute
@@ -102,7 +95,6 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/configuracion': typeof ConfiguracionRoute
   '/nueva-orden': typeof NuevaOrdenRoute
-  '/pagos': typeof PagosRoute
   '/account/$pathname': typeof AccountPathnameRoute
   '/auth/$pathname': typeof AuthPathnameRoute
   '/clientes/$customerId': typeof ClientesCustomerIdRoute
@@ -117,7 +109,6 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/configuracion': typeof ConfiguracionRoute
   '/nueva-orden': typeof NuevaOrdenRoute
-  '/pagos': typeof PagosRoute
   '/account/$pathname': typeof AccountPathnameRoute
   '/auth/$pathname': typeof AuthPathnameRoute
   '/clientes/$customerId': typeof ClientesCustomerIdRoute
@@ -133,7 +124,6 @@ export interface FileRouteTypes {
     | '/about'
     | '/configuracion'
     | '/nueva-orden'
-    | '/pagos'
     | '/account/$pathname'
     | '/auth/$pathname'
     | '/clientes/$customerId'
@@ -146,7 +136,6 @@ export interface FileRouteTypes {
     | '/about'
     | '/configuracion'
     | '/nueva-orden'
-    | '/pagos'
     | '/account/$pathname'
     | '/auth/$pathname'
     | '/clientes/$customerId'
@@ -160,7 +149,6 @@ export interface FileRouteTypes {
     | '/about'
     | '/configuracion'
     | '/nueva-orden'
-    | '/pagos'
     | '/account/$pathname'
     | '/auth/$pathname'
     | '/clientes/$customerId'
@@ -175,7 +163,6 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   ConfiguracionRoute: typeof ConfiguracionRoute
   NuevaOrdenRoute: typeof NuevaOrdenRoute
-  PagosRoute: typeof PagosRoute
   AccountPathnameRoute: typeof AccountPathnameRoute
   AuthPathnameRoute: typeof AuthPathnameRoute
   OrdenesOrderIdRoute: typeof OrdenesOrderIdRoute
@@ -217,13 +204,6 @@ declare module '@tanstack/react-router' {
       path: '/nueva-orden'
       fullPath: '/nueva-orden'
       preLoaderRoute: typeof NuevaOrdenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/pagos': {
-      id: '/pagos'
-      path: '/pagos'
-      fullPath: '/pagos'
-      preLoaderRoute: typeof PagosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/account/$pathname': {
@@ -291,7 +271,6 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   ConfiguracionRoute: ConfiguracionRoute,
   NuevaOrdenRoute: NuevaOrdenRoute,
-  PagosRoute: PagosRoute,
   AccountPathnameRoute: AccountPathnameRoute,
   AuthPathnameRoute: AuthPathnameRoute,
   OrdenesOrderIdRoute: OrdenesOrderIdRoute,

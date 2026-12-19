@@ -13,8 +13,7 @@ export type OrderItemDraft = {
   draftId: string
   item_id?: number
   store: string
-  product_url: string
-  attachment_path: string
+  description: string
   quantity: number
   unit_price: number
 }
@@ -23,8 +22,7 @@ export type DbOrderItem = {
   item_id: number
   order_id: number | null
   store: string | null
-  product_url: string | null
-  attachment_path: string | null
+  description: string | null
   quantity: number
   unit_price: number
   subtotal: number
@@ -42,20 +40,19 @@ export type OrderRecord = {
 }
 
 export type PaymentRecord = {
-  payment_payment_id: number
+  payment_id: number
   order_id: number | null
   payment_date: string | null
   currency: string
-  original_amount: number
-  exchange_rate: number | null
-  base_amount: number
   payment_method: string
   reference_number: string | null
+  total_payment: number
 }
 
 export type OrderSettings = {
-  commissionPerProduct: number
+  shippingPerProduct: number
   stores: string[]
+  coins: string[]
 }
 
 export type OrderTotals = {

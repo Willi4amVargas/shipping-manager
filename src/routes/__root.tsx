@@ -4,7 +4,11 @@ import {
 } from "@neondatabase/neon-js/auth/react/ui"
 import { Outlet, createRootRoute, useLocation } from "@tanstack/react-router"
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools"
-import { AppSidebar, MobileAppHeader } from "../components/app-sidebar"
+import {
+  AppSidebar,
+  MobileAppHeader,
+  MobileBottomNav,
+} from "../components/app-sidebar"
 
 const RootLayout = () => {
   const location = useLocation()
@@ -12,7 +16,6 @@ const RootLayout = () => {
     location.pathname.startsWith("/auth") ||
     location.pathname.startsWith("/account")
 
-  // Páginas de Neon Auth / Account: renderizan a pantalla completa sin sidebar.
   if (isAuthRoute) {
     return (
       <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -29,14 +32,15 @@ const RootLayout = () => {
           <AppSidebar />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <MobileAppHeader />
-            <main className="min-h-0 flex-1 overflow-y-auto bg-background">
+            <main className="min-h-0 flex-1 overflow-y-auto bg-background pb-16 md:pb-0">
               <Outlet />
             </main>
+            <MobileBottomNav />
           </div>
         </div>
       </SignedIn>
       <RedirectToSignIn />
-      <TanStackRouterDevtools position="bottom-right"/>
+      <TanStackRouterDevtools position="bottom-right" />
     </>
   )
 }

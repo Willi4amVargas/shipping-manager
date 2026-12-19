@@ -1,54 +1,45 @@
 import { formatCurrency } from "./calculations"
 import type { OrderTotals } from "./types"
 
-type OrderTotalsBreakdownProps = {
-  totals: OrderTotals
-  discountPercent: number
-  commissionPerProduct: number
-}
-
-export function OrderTotalsBreakdown({
+export function TotalsSummary({
   totals,
   discountPercent,
-  commissionPerProduct,
-}: OrderTotalsBreakdownProps) {
+}: {
+  totals: OrderTotals
+  discountPercent: number
+}) {
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:flex sm:flex-wrap sm:gap-x-8">
-      <div>
-        <dt className="text-xs text-muted-foreground">Productos</dt>
-        <dd className="font-medium tabular-nums">{totals.productsTotal}</dd>
-      </div>
-      <div>
-        <dt className="text-xs text-muted-foreground">Importe productos</dt>
+    <dl className="space-y-1 text-sm">
+      <div className="flex items-center justify-between gap-4">
+        <dt className="text-muted-foreground">Productos</dt>
         <dd className="font-medium tabular-nums">
           {formatCurrency(totals.merchandiseTotal)}
         </dd>
       </div>
-      <div>
-        <dt className="text-xs text-muted-foreground">
-          Comisión ({totals.productsTotal} ×{" "}
-          {formatCurrency(commissionPerProduct)})
-        </dt>
+      <div className="flex items-center justify-between gap-4">
+        <dt className="text-muted-foreground">Envío</dt>
         <dd className="font-medium tabular-nums">
           {formatCurrency(totals.totalCommission)}
         </dd>
       </div>
-      <div>
-        <dt className="text-xs text-muted-foreground">
-          Descuento ({discountPercent || 0}%)
-        </dt>
-        <dd className="font-medium tabular-nums">
-          {formatCurrency(totals.discountAmount)}
-        </dd>
-      </div>
+      {discountPercent > 0 && (
+        <div className="flex items-center justify-between gap-4">
+          <dt className="text-muted-foreground">
+            Descuento ({discountPercent}%)
+          </dt>
+          <dd className="font-medium tabular-nums">
+            -{formatCurrency(totals.discountAmount)}
+          </dd>
+        </div>
+      )}
     </dl>
   )
 }
 
-export function OrderGrandTotal({ value }: { value: number }) {
+export function GrandTotal({ value }: { value: number }) {
   return (
-    <div>
-      <p className="text-xs text-muted-foreground">Total general</p>
+    <div className="text-right">
+      <p className="text-xs text-muted-foreground">Total</p>
       <p className="text-xl font-semibold tabular-nums">
         {formatCurrency(value)}
       </p>
