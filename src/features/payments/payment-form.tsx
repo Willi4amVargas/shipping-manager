@@ -258,8 +258,6 @@ export function PaymentForm({
     }
   };
 
-  const formattedTotal = payment ? payment.total_payment.toString() : "";
-
   if (showDeleteConfirmation) {
     return (
       <ConfirmDeleteDialog
@@ -364,7 +362,7 @@ export function PaymentForm({
           id="payment-total"
           inputMode="decimal"
           required
-          value={formattedTotal}
+          value={total}
           onChange={(event) => setTotal(event.target.value)}
           placeholder="0,00"
           className="h-11 sm:h-9"

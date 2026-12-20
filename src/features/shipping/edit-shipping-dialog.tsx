@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { Trash2 } from "lucide-react"
 import { Button } from "../../components/ui/button"
 import {
   Dialog,
@@ -20,6 +21,7 @@ import { parseDecimal } from "../orders/calculations"
 import type { StoreOption } from "../stores/types"
 import {
   SHIPPING_DETAIL_STATUS_OPTIONS,
+  loadStoreIdsWithProducts,
   storeName,
   updateShippingWithDetails,
 } from "./data"
@@ -72,6 +74,10 @@ export function EditShippingDialog({
   )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
+  const [storeIdsWithProducts, setStoreIdsWithProducts] = useState<
+    Set<string> | null
+  >(null)
+  const [storeProductsError, setStoreProductsError] = useState(false)
 
   const unitOptions = useMemo(() => {
     const values = [...units]
@@ -82,6 +88,35 @@ export function EditShippingDialog({
     }
     return values
   }, [shipping.details, units])
+
+  const deleteDetailIds = useMemo(
+    () =>
+      shipping.details
+        .filter(
+          (detail) => !drafts.some((draft) => draft.id === detail.id),
+        )
+        .map((detail) => detail.id),
+    [drafts, shipping.details],
+  )
+
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    setStoreIdsWithProducts(null)
+    setStoreProductsError(false)
+
+    void loadStoreIdsWithProducts(shipping.id)
+      .then((storeIds) => {
+        if (!cancelled) setStoreIdsWithProducts(storeIds)
+      })
+      .catch(() => {
+        if (!cancelled) setStoreProductsError(true)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [open, shipping.id])
 
   const updateDraft = (id: string, patch: Partial<DetailDraft>) => {
     setDrafts((current) =>
@@ -96,6 +131,14 @@ export function EditShippingDialog({
         ? ""
         : draft.unit || unitOptions[0] || ""
     updateDraft(draft.id, { weight: value, unit: nextUnit })
+  }
+
+  const handleDeleteDraft = (draft: DetailDraft) => {
+    if (storeIdsWithProducts === null || storeIdsWithProducts.has(draft.store)) {
+      return
+    }
+    setDrafts((current) => current.filter((entry) => entry.id !== draft.id))
+    setError("")
   }
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -166,6 +209,7 @@ export function EditShippingDialog({
       shippingId: shipping.id,
       description,
       details: prepared,
+      deleteDetailIds,
     })
 
     if (result.ok) {
@@ -176,6 +220,43 @@ export function EditShippingDialog({
     }
 
     setSaving(false)
+
+    if (result.reason === "products-assigned") {
+      const blockedStoreIds = result.blockedStoreIds ?? []
+      const blocked = new Set(blockedStoreIds)
+      setDrafts((current) => {
+        const currentIds = new Set(current.map((draft) => draft.id))
+        const missing = shipping.details
+          .filter(
+            (detail) => blocked.has(detail.store) && !currentIds.has(detail.id),
+          )
+          .map(toDetailDraft)
+        return missing.length === 0 ? current : [...current, ...missing]
+      })
+      const names = blockedStoreIds.map((storeId) =>
+        storeName(stores, storeId),
+      )
+      const label = names.join(", ")
+      setError(
+        names.length === 1
+          ? `No se eliminó ${label}: todavía tiene productos en este pedido.`
+          : `No se eliminaron ${label}: todavía tienen productos en este pedido.`,
+      )
+      return
+    }
+
+    if (result.reason === "load-failed") {
+      setError(
+        "No se pudo guardar: revisa la conexión e inténtalo de nuevo.",
+      )
+      return
+    }
+
+    if (result.reason === "invalid") {
+      setError("Revisa los datos del pedido e inténtalo de nuevo.")
+      return
+    }
+
     setError(
       result.rollbackFailed
         ? "No se guardaron todos los cambios y el pedido pudo quedar parcialmente modificado. Revisa las tiendas antes de continuar."
@@ -185,12 +266,13 @@ export function EditShippingDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-y-auto p-0">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-0 sm:max-w-3xl lg:max-w-5xl">
         <form onSubmit={handleSubmit} noValidate className="contents">
           <DialogHeader className="border-b border-border px-5 py-4 pr-12">
             <DialogTitle>Editar pedido</DialogTitle>
             <DialogDescription>
-              Actualiza las fechas, el peso y el estatus de cada tienda.
+              Actualiza las fechas, el peso y el estatus de cada tienda. Puedes
+              quitar las tiendas que no tengan productos en este pedido.
             </DialogDescription>
           </DialogHeader>
 
@@ -209,6 +291,13 @@ export function EditShippingDialog({
               />
             </div>
 
+            {storeProductsError && (
+              <p className="text-xs text-muted-foreground">
+                No se pudo verificar qué tiendas tienen productos. No se pueden
+                quitar tiendas en este momento.
+              </p>
+            )}
+
             {drafts.length === 0 ? (
               <p className="rounded-lg border border-border bg-muted/40 px-3 py-3 text-sm text-muted-foreground">
                 Las tiendas aparecerán cuando registres la primera orden de este
@@ -219,11 +308,31 @@ export function EditShippingDialog({
                 {drafts.map((draft) => (
                   <fieldset
                     key={draft.id}
-                    className="rounded-xl border border-border bg-card p-3"
+                    className="min-w-0 rounded-xl border border-border bg-card p-3"
                   >
-                    <legend className="px-1 text-sm font-semibold">
+                    <legend className="sr-only">
                       {storeName(stores, draft.store)}
                     </legend>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="min-w-0 break-words text-sm font-semibold">
+                        {storeName(stores, draft.store)}
+                      </p>
+                      {storeIdsWithProducts !== null &&
+                        !storeIdsWithProducts.has(draft.store) && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-11 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive sm:size-9"
+                            aria-label={`Quitar ${storeName(stores, draft.store)} de este pedido`}
+                            title="Quitar tienda sin productos"
+                            onClick={() => handleDeleteDraft(draft)}
+                            disabled={saving}
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        )}
+                    </div>
 
                     <div className="mt-2 space-y-3">
                       <div className="space-y-1.5">
