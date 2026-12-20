@@ -33,7 +33,7 @@ import {
   groupPaymentsByCurrency,
 } from "../../features/orders/payments"
 import { OrderStatusBadge } from "../../features/orders/order-status-badge"
-import { PaymentForm } from "../../features/payments/payment-form"
+import { PaymentDialog } from "../../features/payments/payment-dialog"
 import { PaymentList } from "../../features/payments/payment-list"
 import type {
   CustomerOption,
@@ -102,6 +102,16 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
   const [editing, setEditing] = useState(false)
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null)
   const [payMode, setPayMode] = useState(false)
+  const [paymentEditOpen, setPaymentEditOpen] = useState(false)
+  const [editingPayment, setEditingPayment] = useState<{
+    payment_id: number
+    payment_date: string | null
+    currency: string
+    payment_method: string
+    reference_number: string | null
+    total_payment: number
+    order_id: number
+  } | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [blockedOpen, setBlockedOpen] = useState(false)
 
@@ -496,10 +506,30 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
         onConfirm={handleDeleteCustomer}
       />
 
+      <PaymentDialog
+        open={paymentEditOpen}
+        onOpenChange={setPaymentEditOpen}
+        orderId={editingPayment?.order_id ?? 0}
+        status={selectedOrder?.status ?? null}
+        payment={
+          editingPayment
+            ? {
+                payment_id: editingPayment.payment_id,
+                payment_date: editingPayment.payment_date,
+                currency: editingPayment.currency,
+                payment_method: editingPayment.payment_method,
+                reference_number: editingPayment.reference_number,
+                total_payment: editingPayment.total_payment,
+              }
+            : undefined
+        }
+        onSaved={handleOrderPaymentSaved}
+      />
+
       <Dialog
-        open={selectedOrderId != null}
+        open={selectedOrderId != null && !paymentEditOpen}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !paymentEditOpen) {
             setSelectedOrderId(null)
             setPayMode(false)
           }
@@ -515,12 +545,13 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
                 </DialogDescription>
               </DialogHeader>
               <div className="px-5 py-4">
-                <PaymentForm
+                <PaymentDialog
                   key={selectedOrder.order_id}
+                  open={payMode}
+                  onOpenChange={setPayMode}
                   orderId={selectedOrder.order_id}
                   status={selectedOrder.status}
                   onSaved={handleOrderPaymentSaved}
-                  onCancel={() => setPayMode(false)}
                 />
               </div>
             </DialogContent>
@@ -528,6 +559,12 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
             <OrderDialogContent
               order={selectedOrder}
               onCharge={() => setPayMode(true)}
+              onEditPayment={(payment) => {
+                setSelectedOrderId(null)
+                setPayMode(false)
+                setEditingPayment({ ...payment, order_id: selectedOrder.order_id })
+                setPaymentEditOpen(true)
+              }}
             />
           ))}
       </Dialog>
@@ -538,9 +575,19 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
 function OrderDialogContent({
   order,
   onCharge,
+  onEditPayment,
 }: {
   order: CustomerOrder
   onCharge: () => void
+  onEditPayment: (payment: {
+    payment_id: number
+    payment_date: string | null
+    currency: string
+    payment_method: string
+    reference_number: string | null
+    total_payment: number
+    order_id: number
+  }) => void
 }) {
   const items = order.order_items ?? []
 
@@ -613,7 +660,12 @@ function OrderDialogContent({
             Abonos
           </h3>
           <div className="mt-2">
-            <PaymentList payments={order.payments ?? []} />
+            <PaymentList
+              payments={order.payments ?? []}
+              onEditPayment={(payment) =>
+                onEditPayment({ ...payment, order_id: order.order_id })
+              }
+            />
           </div>
         </section>
 

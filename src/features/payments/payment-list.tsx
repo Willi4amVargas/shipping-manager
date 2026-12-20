@@ -1,3 +1,5 @@
+import { Pencil } from "lucide-react"
+import { Button } from "../../components/ui/button"
 import {
   formatMoney,
   formatStoredDateTime,
@@ -6,7 +8,15 @@ import {
 } from "../orders/payments"
 import type { PaymentRecord } from "../orders/types"
 
-export function PaymentList({ payments }: { payments: PaymentRecord[] }) {
+type PaymentListProps = {
+  payments: PaymentRecord[]
+  onEditPayment?: (payment: PaymentRecord) => void
+}
+
+export function PaymentList({
+  payments,
+  onEditPayment,
+}: PaymentListProps) {
   if (payments.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">Sin abonos registrados.</p>
@@ -50,9 +60,23 @@ export function PaymentList({ payments }: { payments: PaymentRecord[] }) {
                 </p>
               )}
             </div>
-            <p className="shrink-0 text-sm font-semibold tabular-nums">
-              {formatMoney(payment.total_payment, payment.currency)}
-            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <p className="text-sm font-semibold tabular-nums">
+                {formatMoney(payment.total_payment, payment.currency)}
+              </p>
+              {onEditPayment && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 shrink-0 text-muted-foreground hover:text-destructive"
+                  aria-label={`Editar abono de ${formatMoney(payment.total_payment, payment.currency)}`}
+                  onClick={() => onEditPayment(payment)}
+                >
+                  <Pencil aria-hidden="true" />
+                </Button>
+              )}
+            </div>
           </li>
         ))}
       </ul>

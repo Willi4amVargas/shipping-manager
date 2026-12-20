@@ -47,6 +47,15 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
   const [detailNotice, setDetailNotice] = useState("")
 
   const [paymentOpen, setPaymentOpen] = useState(false)
+  const [paymentEditOpen, setPaymentEditOpen] = useState(false)
+  const [editingPayment, setEditingPayment] = useState<{
+    payment_id: number
+    payment_date: string | null
+    currency: string
+    payment_method: string
+    reference_number: string | null
+    total_payment: number
+  } | undefined>(undefined)
   const [statusSaving, setStatusSaving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
@@ -112,6 +121,18 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
 
   const handlePaymentSaved = (notice?: string) => {
     reloadDetail(notice ?? "")
+  }
+
+  const handleEditPayment = (payment: {
+    payment_id: number
+    payment_date: string | null
+    currency: string
+    payment_method: string
+    reference_number: string | null
+    total_payment: number
+  }) => {
+    setEditingPayment(payment)
+    setPaymentEditOpen(true)
   }
 
   const handleStatusChange = async (status: OrderStatus) => {
@@ -233,6 +254,7 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
         editError={editError}
         notice={detailNotice}
         onChargePayment={() => setPaymentOpen(true)}
+        onEditPayment={handleEditPayment}
         onStatusChange={handleStatusChange}
         statusSaving={statusSaving}
         onDelete={() => setDeleteOpen(true)}
@@ -242,6 +264,14 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
         onOpenChange={setPaymentOpen}
         orderId={detail.order.order_id}
         status={detail.order.status}
+        onSaved={handlePaymentSaved}
+      />
+      <PaymentDialog
+        open={paymentEditOpen}
+        onOpenChange={setPaymentEditOpen}
+        orderId={detail.order.order_id}
+        status={detail.order.status}
+        payment={editingPayment}
         onSaved={handlePaymentSaved}
       />
       <ConfirmDeleteDialog

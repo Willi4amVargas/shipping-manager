@@ -30,6 +30,7 @@ type OrderDetailViewProps = {
   editError: string
   notice?: string
   onChargePayment: () => void
+  onEditPayment: (payment: NonNullable<OrderDetailData["payments"]>[number]) => void
   onStatusChange: (status: OrderStatus) => void
   statusSaving: boolean
   onDelete: () => void
@@ -42,6 +43,7 @@ export function OrderDetailView({
   editError,
   notice = "",
   onChargePayment,
+  onEditPayment,
   onStatusChange,
   statusSaving,
   onDelete,
@@ -251,7 +253,10 @@ export function OrderDetailView({
             Abonos
           </h2>
           <div className="mt-3">
-            <PaymentList payments={payments} />
+            <PaymentList
+              payments={payments}
+              onEditPayment={onEditPayment}
+            />
           </div>
         </section>
       </div>

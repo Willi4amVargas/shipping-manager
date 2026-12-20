@@ -13,6 +13,14 @@ type PaymentDialogProps = {
   onOpenChange: (open: boolean) => void
   orderId: number
   status: OrderStatus | null
+  payment?: {
+    payment_id: number
+    payment_date: string | null
+    currency: string
+    payment_method: string
+    reference_number: string | null
+    total_payment: number
+  }
   onSaved: (notice?: string) => void
 }
 
@@ -21,20 +29,26 @@ export function PaymentDialog({
   onOpenChange,
   orderId,
   status,
+  payment,
   onSaved,
 }: PaymentDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto p-0">
         <DialogHeader className="border-b border-border px-5 py-4 pr-12">
-          <DialogTitle>Cargar pago</DialogTitle>
-          <DialogDescription>Pedido #{orderId}</DialogDescription>
+          <DialogTitle>
+            {payment ? "Editar abono" : "Cargar pago"}
+          </DialogTitle>
+          <DialogDescription>
+            {payment ? `Pedido #${orderId}` : `Pedido ${orderId}`}
+          </DialogDescription>
         </DialogHeader>
         <div className="px-5 py-4">
           <PaymentForm
-            key={orderId}
+            key={`${orderId}-${payment ? payment.payment_id : "new"}`}
             orderId={orderId}
             status={status}
+            payment={payment}
             onSaved={(notice) => {
               onSaved(notice)
               onOpenChange(false)
