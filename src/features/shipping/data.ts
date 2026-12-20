@@ -353,6 +353,35 @@ export const createShipping = async (
   return rows[0]
 }
 
+export const loadStoreIdsWithProducts = async (
+  shippingId: string,
+): Promise<Set<string>> => {
+  const ordersResponse = await neon
+    .from("orders")
+    .select("order_id")
+    .eq("shipping_id", shippingId)
+  if (hasError(ordersResponse)) {
+    throw new Error("No se pudieron leer las órdenes del pedido.")
+  }
+  const orderIds = rowsFrom<{ order_id: number }>(ordersResponse).map(
+    (order) => order.order_id,
+  )
+  if (orderIds.length === 0) return new Set()
+
+  const itemsResponse = await neon
+    .from("order_items")
+    .select("store")
+    .in("order_id", orderIds)
+  if (hasError(itemsResponse)) {
+    throw new Error("No se pudieron leer los productos del pedido.")
+  }
+  return new Set(
+    rowsFrom<{ store: string | null }>(itemsResponse).flatMap((item) =>
+      item.store ? [item.store] : [],
+    ),
+  )
+}
+
 export type ShippingDetailUpdate = {
   id: string
   status: ShippingStatus
@@ -366,16 +395,23 @@ export type UpdateShippingInput = {
   shippingId: string
   description: string
   details: ShippingDetailUpdate[]
+  deleteDetailIds?: string[]
 }
 
 export type UpdateShippingResult =
   | { ok: true }
-  | { ok: false; rollbackFailed: boolean }
+  | {
+      ok: false
+      reason: "invalid" | "load-failed" | "products-assigned" | "write-failed"
+      blockedStoreIds?: string[]
+      rollbackFailed?: boolean
+    }
 
 const restoreShippingSnapshot = async (
   shipping: ShippingRecord,
   changedDetailIds: Set<string>,
   originalDetails: ShippingDetailRecord[],
+  deletedDetails: ShippingDetailRecord[],
 ) => {
   let restored = true
 
@@ -393,6 +429,29 @@ const restoreShippingSnapshot = async (
         })
         .eq("id", detail.id)
         .eq("shipping_id", shipping.id)
+        .select("id")
+      if (hasError(response) || rowsFrom(response).length !== 1) {
+        restored = false
+      }
+    } catch {
+      restored = false
+    }
+  }
+
+  for (const detail of deletedDetails) {
+    try {
+      const response = await neon
+        .from("shipping_details")
+        .insert({
+          id: detail.id,
+          shipping_id: detail.shipping_id,
+          store: detail.store,
+          status: detail.status,
+          delivery_start_date: detail.delivery_start_date,
+          delivery_end_date: detail.delivery_end_date,
+          weight: detail.weight,
+          unit: detail.unit,
+        })
         .select("id")
       if (hasError(response) || rowsFrom(response).length !== 1) {
         restored = false
@@ -422,10 +481,11 @@ export const updateShippingWithDetails = async ({
   shippingId,
   description,
   details,
+  deleteDetailIds = [],
 }: UpdateShippingInput): Promise<UpdateShippingResult> => {
   const trimmedDescription = description.trim()
   if (!trimmedDescription) {
-    return { ok: false, rollbackFailed: false }
+    return { ok: false, reason: "invalid" }
   }
 
   const [shippingResponse, detailsResponse] = await Promise.all([
@@ -437,16 +497,41 @@ export const updateShippingWithDetails = async ({
   ])
 
   if (hasError(shippingResponse) || hasError(detailsResponse)) {
-    return { ok: false, rollbackFailed: false }
+    return { ok: false, reason: "load-failed" }
   }
 
   const originalShipping = rowsFrom<ShippingRecord>(shippingResponse)[0]
   const originalDetails = rowsFrom<ShippingDetailRecord>(detailsResponse)
   if (!originalShipping) {
-    return { ok: false, rollbackFailed: false }
+    return { ok: false, reason: "invalid" }
+  }
+
+  const deleteIdSet = new Set(deleteDetailIds)
+  const detailsToDelete = originalDetails.filter((detail) =>
+    deleteIdSet.has(detail.id),
+  )
+
+  if (detailsToDelete.length > 0) {
+    let storeIdsWithProducts: Set<string>
+    try {
+      storeIdsWithProducts = await loadStoreIdsWithProducts(shippingId)
+    } catch {
+      return { ok: false, reason: "load-failed" }
+    }
+    const blockedStoreIds = [
+      ...new Set(
+        detailsToDelete
+          .map((detail) => detail.store)
+          .filter((store) => storeIdsWithProducts.has(store)),
+      ),
+    ]
+    if (blockedStoreIds.length > 0) {
+      return { ok: false, reason: "products-assigned", blockedStoreIds }
+    }
   }
 
   const changedDetailIds = new Set<string>()
+  const deletedDetails: ShippingDetailRecord[] = []
 
   try {
     if (originalShipping.description !== trimmedDescription) {
@@ -479,14 +564,28 @@ export const updateShippingWithDetails = async ({
       changedDetailIds.add(detail.id)
     }
 
+    for (const detail of detailsToDelete) {
+      const response = await neon
+        .from("shipping_details")
+        .delete()
+        .eq("id", detail.id)
+        .eq("shipping_id", shippingId)
+        .select("id")
+      if (hasError(response) || rowsFrom(response).length !== 1) {
+        throw new Error("No se pudo eliminar una tienda.")
+      }
+      deletedDetails.push(detail)
+    }
+
     return { ok: true }
   } catch {
     const restored = await restoreShippingSnapshot(
       originalShipping,
       changedDetailIds,
       originalDetails,
+      deletedDetails,
     )
-    return { ok: false, rollbackFailed: !restored }
+    return { ok: false, reason: "write-failed", rollbackFailed: !restored }
   }
 }
 
