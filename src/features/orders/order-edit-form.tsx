@@ -7,6 +7,7 @@ import { Label } from "../../components/ui/label"
 import {
   calculateOrderTotals,
   getDiscountState,
+  isValidPrice,
 } from "./calculations"
 import { CustomerCombobox } from "./customer-combobox"
 import { OrderItemsForm } from "./order-items-form"
@@ -54,7 +55,7 @@ export function OrderEditForm({
       store: item.store ?? settings.stores[0] ?? "",
       description: item.description ?? "",
       quantity: item.quantity,
-      unit_price: item.unit_price,
+      unit_price: String(item.unit_price),
     })),
   )
   const [saving, setSaving] = useState(false)
@@ -99,7 +100,7 @@ export function OrderEditForm({
       return
     }
     const invalid = items.find(
-      (item) => !item.description.trim() || item.unit_price <= 0,
+      (item) => !item.description.trim() || !isValidPrice(item.unit_price),
     )
     if (invalid) {
       setSaveError("Cada producto necesita descripción y un precio mayor que cero.")

@@ -15,7 +15,7 @@ export type OrderItemDraft = {
   store: string
   description: string
   quantity: number
-  unit_price: number
+  unit_price: string
 }
 
 export type DbOrderItem = {

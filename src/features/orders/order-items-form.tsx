@@ -9,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select"
-import { formatCurrency, itemSubtotal, parseDecimal } from "./calculations"
+import { formatCurrency, itemSubtotal } from "./calculations"
 import type { OrderItemDraft } from "./types"
 
 type OrderItemsFormProps = {
@@ -24,7 +24,7 @@ const newDraft = (store: string): OrderItemDraft => ({
   store,
   description: "",
   quantity: 1,
-  unit_price: 0,
+  unit_price: "",
 })
 
 export function OrderItemsForm({
@@ -182,13 +182,12 @@ export function OrderItemsForm({
                     <Input
                       id={`item-price-${item.draftId}`}
                       inputMode="decimal"
-                      value={item.unit_price ? String(item.unit_price) : ""}
-                      onChange={(event) => {
-                        const value = parseDecimal(event.target.value)
+                      value={item.unit_price}
+                      onChange={(event) =>
                         updateItem(item.draftId, {
-                          unit_price: Number.isFinite(value) && value >= 0 ? value : 0,
+                          unit_price: event.target.value,
                         })
-                      }}
+                      }
                       placeholder="0,00"
                       className="h-11 sm:h-9"
                       disabled={disabled}

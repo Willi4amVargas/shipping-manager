@@ -7,7 +7,10 @@ import { Label } from "../components/ui/label"
 import {
   calculateOrderTotals,
   formatCurrency,
+  isValidPrice,
   itemSubtotal,
+  parseDecimal,
+  roundMoney,
   toDateInputValue,
 } from "../features/orders/calculations"
 import { CustomerCombobox } from "../features/orders/customer-combobox"
@@ -76,7 +79,7 @@ function NuevaOrden() {
     Boolean(settings) &&
     Boolean(customer) &&
     items.length > 0 &&
-    items.every((item) => item.description.trim() && item.unit_price > 0) &&
+    items.every((item) => item.description.trim() && isValidPrice(item.unit_price)) &&
     !saving
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -96,7 +99,9 @@ function NuevaOrden() {
       setSaveError("Agrega al menos un producto antes de crear el pedido.")
       return
     }
-    if (items.some((item) => !item.description.trim() || item.unit_price <= 0)) {
+    if (
+      items.some((item) => !item.description.trim() || !isValidPrice(item.unit_price))
+    ) {
       setSaveError("Cada producto necesita descripción y un precio mayor que cero.")
       return
     }
@@ -136,7 +141,7 @@ function NuevaOrden() {
             store: item.store,
             description: item.description.trim(),
             quantity: item.quantity,
-            unit_price: item.unit_price,
+            unit_price: roundMoney(parseDecimal(item.unit_price)),
             subtotal: itemSubtotal(item),
           })),
         )

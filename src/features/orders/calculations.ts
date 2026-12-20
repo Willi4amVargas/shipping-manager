@@ -6,9 +6,24 @@ export const roundMoney = (value: number) => {
   return Math.round((safeValue + Number.EPSILON) * 100) / 100
 }
 
+export const parseDecimal = (value: string) => {
+  const normalized = value.trim().replace(",", ".")
+  if (!normalized) return Number.NaN
+  return Number(normalized)
+}
+
+export const isValidPrice = (value: string) => {
+  const price = parseDecimal(value)
+  return Number.isFinite(price) && price > 0
+}
+
 export const itemSubtotal = (
   item: Pick<OrderItemDraft, "quantity" | "unit_price">,
-) => roundMoney(item.quantity * item.unit_price)
+) => {
+  const unitPrice = parseDecimal(item.unit_price)
+  const safeUnitPrice = Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : 0
+  return roundMoney(item.quantity * safeUnitPrice)
+}
 
 export const calculateOrderTotals = (
   items: OrderItemDraft[],
@@ -46,12 +61,6 @@ export const formatCurrency = (value: number) =>
 export const toDateInputValue = (date: Date) => {
   const pad = (value: number) => String(value).padStart(2, "0")
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-export const parseDecimal = (value: string) => {
-  const normalized = value.trim().replace(",", ".")
-  if (!normalized) return Number.NaN
-  return Number(normalized)
 }
 
 export const getDiscountState = (value: string) => {

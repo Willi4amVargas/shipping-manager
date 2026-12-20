@@ -1,5 +1,5 @@
 import { neon } from "../../lib/neon"
-import { itemSubtotal } from "./calculations"
+import { itemSubtotal, parseDecimal, roundMoney } from "./calculations"
 import { hasError, rowsFrom } from "./data"
 import type {
   CustomerOption,
@@ -26,7 +26,7 @@ const draftToRow = (item: OrderItemDraft, orderId: number) => ({
   store: item.store,
   description: item.description.trim(),
   quantity: item.quantity,
-  unit_price: item.unit_price,
+  unit_price: roundMoney(parseDecimal(item.unit_price)),
   subtotal: itemSubtotal(item),
 })
 
