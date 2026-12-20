@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { neon } from "../../lib/neon";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
