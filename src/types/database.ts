@@ -69,6 +69,13 @@ export type Database = {
             referencedRelation: "orders"
             referencedColumns: ["order_id"]
           },
+          {
+            foreignKeyName: "order_items_store_fkey"
+            columns: ["store"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
         ]
       }
       orders: {
@@ -79,6 +86,7 @@ export type Database = {
           order_date: string | null
           order_id: number
           products_total: number
+          shipping_id: string
           status: Database["public"]["Enums"]["order_status"] | null
           total_commission: number
         }
@@ -89,6 +97,7 @@ export type Database = {
           order_date?: string | null
           order_id?: number
           products_total: number
+          shipping_id: string
           status?: Database["public"]["Enums"]["order_status"] | null
           total_commission: number
         }
@@ -99,6 +108,7 @@ export type Database = {
           order_date?: string | null
           order_id?: number
           products_total?: number
+          shipping_id?: string
           status?: Database["public"]["Enums"]["order_status"] | null
           total_commission?: number
         }
@@ -109,6 +119,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "customers"
             referencedColumns: ["customer_id"]
+          },
+          {
+            foreignKeyName: "orders_shipping_id_fkey"
+            columns: ["shipping_id"]
+            isOneToOne: false
+            referencedRelation: "shipping"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -165,6 +182,84 @@ export type Database = {
         }
         Relationships: []
       }
+      shipping: {
+        Row: {
+          description: string
+          id: string
+        }
+        Insert: {
+          description: string
+          id?: string
+        }
+        Update: {
+          description?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      shipping_details: {
+        Row: {
+          delivery_end_date: string
+          delivery_start_date: string
+          id: string
+          shipping_id: string
+          status: Database["public"]["Enums"]["shipping_status"]
+          store: string
+          unit: string | null
+          weight: number | null
+        }
+        Insert: {
+          delivery_end_date: string
+          delivery_start_date: string
+          id?: string
+          shipping_id: string
+          status: Database["public"]["Enums"]["shipping_status"]
+          store: string
+          unit?: string | null
+          weight?: number | null
+        }
+        Update: {
+          delivery_end_date?: string
+          delivery_start_date?: string
+          id?: string
+          shipping_id?: string
+          status?: Database["public"]["Enums"]["shipping_status"]
+          store?: string
+          unit?: string | null
+          weight?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shipping_details_shipping_id_fkey"
+            columns: ["shipping_id"]
+            isOneToOne: false
+            referencedRelation: "shipping"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shipping_details_store_fkey"
+            columns: ["store"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stores: {
+        Row: {
+          description: string
+          id: string
+        }
+        Insert: {
+          description: string
+          id?: string
+        }
+        Update: {
+          description?: string
+          id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -174,6 +269,7 @@ export type Database = {
     }
     Enums: {
       order_status: "pending" | "partially_paid" | "paid" | "cancelled"
+      shipping_status: "pending" | "shipped" | "delivered"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -302,6 +398,7 @@ export const Constants = {
   public: {
     Enums: {
       order_status: ["pending", "partially_paid", "paid", "cancelled"],
+      shipping_status: ["pending", "shipped", "delivered"],
     },
   },
 } as const
