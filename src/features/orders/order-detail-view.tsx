@@ -49,7 +49,7 @@ export function OrderDetailView({
   statusSaving,
   onDelete,
 }: OrderDetailViewProps) {
-  const { order, customer, items, payments, stores } = detail
+  const { order, customer, items, payments, stores, shipping } = detail
 
   const merchandiseTotal = roundMoney(
     items.reduce((sum, item) => sum + Number(item.subtotal || 0), 0),
@@ -68,22 +68,34 @@ export function OrderDetailView({
       <div className="mx-auto w-full max-w-3xl space-y-4 p-4 lg:p-6">
         <header className="space-y-3">
           <div>
-            <Link
-              to="/ordenes"
-              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground sm:min-h-9"
-            >
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              Volver a pedidos
-            </Link>
+            {shipping ? (
+              <Link
+                to="/pedidos/$shippingId"
+                params={{ shippingId: shipping.id }}
+                className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground sm:min-h-9"
+              >
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                Volver al pedido
+              </Link>
+            ) : (
+              <Link
+                to="/pedidos"
+                className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground sm:min-h-9"
+              >
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                Volver a pedidos
+              </Link>
+            )}
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-semibold tracking-tight">
-                Pedido #{order.order_id}
+                Orden #{order.order_id}
               </h1>
               <OrderStatusBadge status={order.status} />
             </div>
             <p className="mt-0.5 text-sm text-muted-foreground">
               {formatStoredDate(order.order_date)}
               {customer ? ` · ${customer.name}` : ""}
+              {shipping ? ` · ${shipping.description}` : ""}
             </p>
           </div>
 

@@ -117,7 +117,7 @@ export const syncStores = async (
       ok: false,
       message: `No se guardaron los cambios. Estas tiendas están en uso: ${storesInUse
         .map((store) => store.description)
-        .join(", ")}. Consérvalas en la lista para no romper pedidos o envíos.`,
+        .join(", ")}. Consérvalas en la lista para no romper órdenes o pedidos.`,
     }
   }
 

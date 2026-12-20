@@ -166,7 +166,7 @@ function Configuracion() {
           setFormError(
             `No se guardaron los cambios. Estas tiendas están en uso: ${storesInUse
               .map((store) => store.description)
-              .join(", ")}. Consérvalas en la lista para no romper pedidos o envíos.`,
+              .join(", ")}. Consérvalas en la lista para no romper órdenes o pedidos.`,
           )
           return
         }
@@ -200,7 +200,7 @@ function Configuracion() {
     <div className="mx-auto w-full max-w-3xl p-4">
       <h1 className="text-xl font-semibold">Configuración</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Valores que usan los pedidos y los abonos.
+        Valores que usan las órdenes, los pedidos y los abonos.
       </p>
 
       {loading ? (
@@ -268,7 +268,7 @@ function Configuracion() {
             />
             <p className="text-xs text-muted-foreground">
               Separadas por comas. Cada una con máximo 20 caracteres. No se
-              pueden eliminar las tiendas que ya tienen pedidos.
+              pueden eliminar las tiendas que ya tienen órdenes o pedidos.
             </p>
           </section>
 

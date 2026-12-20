@@ -40,7 +40,7 @@ export function PaymentDialog({
             {payment ? "Editar abono" : "Cargar pago"}
           </DialogTitle>
           <DialogDescription>
-            {payment ? `Pedido #${orderId}` : `Pedido ${orderId}`}
+            {`Orden #${orderId}`}
           </DialogDescription>
         </DialogHeader>
         <div className="px-5 py-4">

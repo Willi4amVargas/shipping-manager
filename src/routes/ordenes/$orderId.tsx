@@ -69,7 +69,7 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
         setDetail(result.detail)
         setNotFound(false)
         setErrorMessage("")
-      } else if (result.message === "El pedido no existe.") {
+      } else if (result.message === "La orden no existe.") {
         setDetail(null)
         setNotFound(true)
         setErrorMessage("")
@@ -155,9 +155,11 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
   }
 
   const handleDelete = async () => {
+    if (!detail) return
+    const shippingId = detail.order.shipping_id
     await deleteOrder(orderId)
     window.dispatchEvent(new Event("orders:changed"))
-    navigate({ to: "/ordenes" })
+    navigate({ to: "/pedidos/$shippingId", params: { shippingId } })
   }
 
   if (notFound) {
@@ -168,13 +170,13 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
           className="size-8 text-muted-foreground"
         />
         <div>
-          <h1 className="text-lg font-semibold">Pedido no encontrado</h1>
+          <h1 className="text-lg font-semibold">Orden no encontrada</h1>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            El identificador no corresponde a un pedido disponible.
+            El identificador no corresponde a una orden disponible.
           </p>
         </div>
         <Link
-          to="/ordenes"
+          to="/pedidos"
           className={cn(
             buttonVariants({
               variant: "outline",
@@ -196,7 +198,7 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
           aria-hidden="true"
           className="size-6 animate-spin text-primary motion-reduce:animate-none"
         />
-        <p className="text-sm text-muted-foreground">Cargando el pedido...</p>
+        <p className="text-sm text-muted-foreground">Cargando la orden...</p>
       </div>
     )
   }
@@ -206,14 +208,14 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <ShieldAlert aria-hidden="true" className="size-7 text-destructive" />
         <div>
-          <h1 className="text-lg font-semibold">No se pudo abrir el pedido</h1>
+          <h1 className="text-lg font-semibold">No se pudo abrir la orden</h1>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            {errorMessage || "El pedido no está disponible."}
+            {errorMessage || "La orden no está disponible."}
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Link
-            to="/ordenes"
+            to="/pedidos"
             className={cn(
               buttonVariants({
                 variant: "outline",
@@ -277,9 +279,9 @@ function OrderDetailLoader({ rawOrderId }: { rawOrderId: string }) {
       <ConfirmDeleteDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Eliminar pedido"
-        description={`Se eliminará el pedido #${detail.order.order_id} junto con sus productos y abonos. Esta acción no se puede deshacer.`}
-        confirmLabel="Eliminar pedido"
+        title="Eliminar orden"
+        description={`Se eliminará la orden #${detail.order.order_id} junto con sus productos y abonos. Las tiendas del pedido se conservarán. Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar orden"
         onConfirm={handleDelete}
       />
     </>

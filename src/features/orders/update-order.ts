@@ -1,4 +1,8 @@
 import { neon } from "../../lib/neon"
+import {
+  deleteShippingDetailsByIds,
+  ensureShippingDetails,
+} from "../shipping/data"
 import { itemSubtotal, parseDecimal, roundMoney } from "./calculations"
 import { hasError, rowsFrom } from "./data"
 import type {
@@ -93,7 +97,7 @@ const restoreSnapshot = async ({
       .eq("order_id", order.order_id)
       .select("order_id")
     if (hasError(orderResponse) || rowsFrom(orderResponse).length !== 1) {
-      throw new Error("No se pudo restaurar el pedido.")
+      throw new Error("No se pudo restaurar la orden.")
     }
 
     return true
@@ -126,6 +130,7 @@ export const updateOrderWithItems = async ({
   )
   const updatedItems = items.filter((item) => item.item_id != null)
   const newItems = items.filter((item) => item.item_id == null)
+  let createdDetailIds: string[] = []
 
   try {
     if (removedIds.length > 0) {
@@ -166,12 +171,25 @@ export const updateOrderWithItems = async ({
       .eq("order_id", order.order_id)
       .select("order_id")
     if (hasError(orderResponse) || rowsFrom(orderResponse).length !== 1) {
-      throw new Error("No se pudo actualizar el pedido.")
+      throw new Error("No se pudo actualizar la orden.")
+    }
+
+    const detailsResult = await ensureShippingDetails(
+      order.shipping_id,
+      items.map((item) => item.store),
+    )
+    createdDetailIds = detailsResult.created.map((detail) => detail.id)
+    if (!detailsResult.ok) {
+      throw new Error("No se pudieron actualizar las tiendas de la orden.")
     }
 
     return { ok: true }
   } catch {
     const restored = await restoreSnapshot({ order, originalItems })
+    if (restored && createdDetailIds.length > 0) {
+      const cleaned = await deleteShippingDetailsByIds(createdDetailIds)
+      if (!cleaned) return { ok: false, rollbackFailed: true }
+    }
     return { ok: false, rollbackFailed: !restored }
   }
 }

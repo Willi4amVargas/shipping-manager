@@ -8,7 +8,7 @@ export const deleteOrder = async (orderId: number) => {
     .select("*")
     .eq("order_id", orderId)
   if (hasError(paymentsResponse)) {
-    throw new Error("No se pudieron leer los abonos del pedido.")
+    throw new Error("No se pudieron leer los abonos de la orden.")
   }
   const payments = rowsFrom<PaymentRecord>(paymentsResponse)
 
@@ -21,7 +21,7 @@ export const deleteOrder = async (orderId: number) => {
     hasError(deletePaymentsResponse) ||
     rowsFrom(deletePaymentsResponse).length !== payments.length
   ) {
-    throw new Error("No se pudieron eliminar todos los abonos del pedido.")
+    throw new Error("No se pudieron eliminar todos los abonos de la orden.")
   }
 
   const deleteOrderResponse = await neon
@@ -52,13 +52,13 @@ export const deleteOrder = async (orderId: number) => {
         rowsFrom(restoreResponse).length !== payments.length
       ) {
         throw new Error(
-          "No se pudo eliminar el pedido y tampoco restaurar sus abonos. Revisa el historial antes de continuar.",
+          "No se pudo eliminar la orden y tampoco restaurar sus abonos. Revisa el historial antes de continuar.",
         )
       }
       throw new Error(
-        "No se pudo eliminar el pedido. Sus abonos fueron restaurados.",
+        "No se pudo eliminar la orden. Sus abonos fueron restaurados.",
       )
     }
-    throw new Error("No se pudo eliminar el pedido.")
+    throw new Error("No se pudo eliminar la orden.")
   }
 }

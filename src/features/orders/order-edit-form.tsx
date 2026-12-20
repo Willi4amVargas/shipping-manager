@@ -36,7 +36,12 @@ export function OrderEditForm({
   onSaved,
   onSaveFailed,
 }: OrderEditFormProps) {
-  const { order, customer: initialCustomer, items: storedItems } = detail
+  const {
+    order,
+    customer: initialCustomer,
+    items: storedItems,
+    shipping,
+  } = detail
 
   const [customer, setCustomer] = useState<CustomerOption | null>(
     initialCustomer,
@@ -101,7 +106,7 @@ export function OrderEditForm({
       return
     }
     if (items.length === 0) {
-      setSaveError("El pedido debe conservar al menos un producto.")
+      setSaveError("La orden debe conservar al menos un producto.")
       return
     }
     if (!discount.valid) {
@@ -140,8 +145,8 @@ export function OrderEditForm({
 
     onSaveFailed(
       result.rollbackFailed
-        ? `No se pudieron guardar los cambios y el pedido #${order.order_id} pudo quedar parcialmente modificado. Revisa los datos antes de continuar.`
-        : "No se pudieron guardar los cambios. El pedido original fue restaurado y tus cambios se descartaron.",
+        ? `No se pudieron guardar los cambios y la orden #${order.order_id} pudo quedar parcialmente modificada. Revisa los datos antes de continuar.`
+        : "No se pudieron guardar los cambios. La orden original fue restaurada y tus cambios se descartaron.",
     )
   }
 
@@ -151,15 +156,26 @@ export function OrderEditForm({
         <header className="shrink-0 border-b border-border px-4 py-3 lg:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <Link
-                to="/ordenes"
-                className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-              >
-                <ArrowLeft aria-hidden="true" className="size-3.5" />
-                Volver a pedidos
-              </Link>
+              {shipping ? (
+                <Link
+                  to="/pedidos/$shippingId"
+                  params={{ shippingId: shipping.id }}
+                  className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                >
+                  <ArrowLeft aria-hidden="true" className="size-3.5" />
+                  Volver al pedido
+                </Link>
+              ) : (
+                <Link
+                  to="/pedidos"
+                  className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                >
+                  <ArrowLeft aria-hidden="true" className="size-3.5" />
+                  Volver a pedidos
+                </Link>
+              )}
               <h1 className="mt-1 text-xl font-semibold tracking-tight">
-                Editar pedido #{order.order_id}
+                Editar orden #{order.order_id}
               </h1>
             </div>
             <Button
@@ -256,7 +272,7 @@ export function OrderEditForm({
                   ? "Agrega al menos un producto para guardar."
                   : !customer
                     ? "Selecciona un cliente para guardar."
-                    : "Los productos y totales se actualizarán en este pedido."}
+                    : "Los productos y totales se actualizarán en esta orden."}
               </p>
             )}
           </div>

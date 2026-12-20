@@ -11,9 +11,13 @@
 It is a deliberately simple "block de notas" style app for recording shipping orders, customers and payments. The whole UI copy is Spanish. The product owner's real workflow was a paper notepad, so the guiding rule is: **record and show, do not compute debt**. There is no balance, saldo, remaining, credit or currency conversion anywhere.
 
 App state (current):
-- `/` redirects to `/ordenes` via `<Navigate replace />` (the old Dashboard was removed).
+- `/` and `/ordenes` redirect to `/pedidos` via `<Navigate replace />`.
 - `/about` is still the untouched Vite template page; nothing links to it.
-- Business modules: `/ordenes` (list, labeled **Pedidos**), `/nueva-orden`, `/ordenes/$orderId` (detail, edit and delete + payments), `/clientes` (list), `/clientes/$customerId` (ficha), `/configuracion`.
+- Business modules:
+  - **Pedidos** (shipments): `/pedidos` (mobile-first list, default filter **Pendientes** + **Todos**), `/pedidos/$shippingId` (detail with store rows, create `+ Nuevo` order, edit), `/pedidos/$shippingId/tiendas/$storeId` (products of that store in that shipment, linking to orders).
+  - **Órdenes**: `/nueva-orden?shippingId=...` (requires a shipment), `/ordenes/$orderId` (detail, edit and delete + payments).
+  - `/clientes` (list), `/clientes/$customerId` (ficha), `/configuracion`.
+- Terminology: **Pedido** = `shipping` (a shipment grouping orders by store). **Orden** = `orders` (a customer order inside a pedido). There is no global Órdenes nav item.
 - `/pagos` was **removed**: payments are created/edited from inside an order (modal), not from a standalone screen.
 - `src/App.tsx` / `src/App.css` are dead template leftovers; `src/main.tsx` never imports them.
 
@@ -38,7 +42,8 @@ There is **no test framework configured**. Quick verification loop is: `pnpm lin
 - Nested/`-prefixed` folders (`src/routes/clientes/-components/...`) are private, not routable.
 - `src/routeTree.gen.ts` is generated — never edit it by hand.
 - Route module pattern: `export const Route = createFileRoute("/path")({ component: Page })`; read params with `Route.useParams()`.
-- Use type-safe links, not literal URLs: `<Link to="/auth/$pathname" params={{ pathname: "sign-in" }} />`. Programmatic navigation: `const navigate = useNavigate(); navigate({ to: "/ordenes" })`.
+- Use type-safe links, not literal URLs: `<Link to="/auth/$pathname" params={{ pathname: "sign-in" }} />`. Programmatic navigation: `const navigate = useNavigate(); navigate({ to: "/pedidos" })`.
+- `src/routes/pedidos/$shippingId_.tiendas.$storeId.tsx` uses the trailing-underscore convention so the store-products route is **not** nested under `$shippingId` (whose component does not render an `Outlet`). Its URL remains `/pedidos/$shippingId/tiendas/$storeId`.
 - Do **not** install `react-router-dom`. Neon's quickstart uses it, but this app is TanStack Router only and the Neon SDK is router-agnostic.
 
 ## Styling (Tailwind v4 + shadcn)
@@ -73,23 +78,38 @@ There is **no test framework configured**. Quick verification loop is: `pnpm lin
 - The SDK navigates with `window.location` (full page reloads) and takes a plain `pathname` string — that's why it works without a router adapter.
 - Home is fully auth-gated by `<RedirectToSignIn />` outside `<SignedIn>`.
 - The Neon SDK makes the main chunk ~1.1 MB; the build's ">500 kB chunk" warning is expected, not a regression.
-- `__root.tsx` owns the signed-in shell: fixed `h-dvh` viewport with desktop `AppSidebar`, plus mobile `MobileAppHeader` (brand link to `/ordenes` + a sign-out icon button) and `MobileBottomNav` (three items: Pedidos, Clientes, Configuración). `main` uses `pb-16 md:pb-0` and the bottom bar reserves `pb-[env(safe-area-inset-bottom)]` so it never covers content. Keep route pages scrollable inside `main`, not the document body. All three live in `src/components/app-sidebar.tsx`.
+- `__root.tsx` owns the signed-in shell: fixed `h-dvh` viewport with desktop `AppSidebar`, plus mobile `MobileAppHeader` (brand link to `/pedidos` + a sign-out icon button) and `MobileBottomNav` (three items: Pedidos, Clientes, Configuración). `main` uses `pb-16 md:pb-0` and the bottom bar reserves `pb-[env(safe-area-inset-bottom)]` so it never covers content. Keep route pages scrollable inside `main`, not the document body. All three live in `src/components/app-sidebar.tsx`.
 
 ## Real database schema (source of truth)
 
 `src/types/database.ts` matches the live Postgres schema. Reusable types in `src/features/orders/types.ts` were realigned to it. **Do not reintroduce columns that don't exist** (`product_url`, `attachment_path`, `original_amount`, `base_amount`, `exchange_rate`, `payment_payment_id`).
 
 - Enum `order_status`: `pending | partially_paid | paid | cancelled`.
+- Enum `shipping_status`: `pending | shipped | delivered`.
 - `customers(customer_id, name NOT NULL, phone, email, created_at)`.
-- `orders(order_id, customer_id → customers, shipping_id → shipping, order_date, status, products_total, total_commission, discount, grand_total)`.
+- `shipping(id, description)`. Only these two columns exist (no `status`).
+- `shipping_details(id, shipping_id → shipping, store → stores, status, delivery_start_date, delivery_end_date, weight, unit)`. `store` is a store id; status is required; dates/weight/unit are nullable.
+- `orders(order_id, customer_id → customers, shipping_id → shipping NOT NULL, order_date, status, products_total, total_commission, discount, grand_total)`.
 - `order_items(item_id, order_id → orders **ON DELETE CASCADE**, store → stores **by id**, description, quantity default 1, unit_price NOT NULL, subtotal NOT NULL)`.
 - `stores(id, description)`. `id` is the value stored in `order_items.store` and `shipping_details.store`; `description` is what the UI shows.
 - `payments(payment_id, order_id → orders **NO cascade**, payment_date, currency varchar(5) NOT NULL, payment_method NOT NULL, reference_number, total_payment, CHECK total_payment > 0)`.
-- `settings(setting_key PK varchar(50), setting_value varchar(100))`. Keys used: `coins` (CSV), `product_commission` (per-unit Envío), `payment_info` (WhatsApp text). Stores are **not** a settings row.
+- `settings(setting_key PK varchar(50), setting_value varchar(100))`. Keys used: `coins` (CSV), `product_commission` (per-unit Envío), `payment_info` (WhatsApp text), `units` (CSV weight units, e.g. `KG,GR`). Stores are **not** a settings row.
 - FK consequences to respect: deleting an order must delete its `payments` first (no cascade); deleting a customer with orders fails, and payments would be orphaned; a store referenced by `order_items` or `shipping_details` cannot be deleted.
 - **Neon Data API returns `{ data, error }` and does NOT throw.** Always check with `hasError()` / read rows with `rowsFrom()` from `src/lib/data-api.ts` (re-exported by `src/features/orders/data.ts`). There is no cross-table transaction, no direct upsert, and no nested transaction; multi-step writes are done with snapshot/compensation. `.select()`, `.eq()`, `.neq()`, `.in()`, `.order()`, `.maybeSingle()`, `.delete().select()` are all used here.
 
-## Orders (`/ordenes`, `/nueva-orden`, `/ordenes/$orderId`)
+## Pedidos / shipping (`/pedidos`, `src/features/shipping/`)
+
+- `src/features/shipping/` holds types, data loaders/writers, derived status helpers, status badges and the create/edit dialogs.
+- List (`/pedidos`) shows shipments filtered by derived status. Default filter is **Pendientes**; **Todos** shows historical/entregados too. Each row links to the detail and has a pencil button to edit. `+ Pedido` opens `CreateShippingDialog`, which inserts **only** the `shipping` row (`description`); details are created later by orders.
+- Detail (`/pedidos/$shippingId`) shows description in the header, derived status, and one row per `shipping_details` with store name, delivery date range, weight/unit and detail status. Store rows link to `/pedidos/$shippingId/tiendas/$storeId`. `+ Nuevo` links to `/nueva-orden?shippingId=<id>`. Editing opens `EditShippingDialog`.
+- Derived shipment status (never stored, no selector): **Entregada** only when details exist and every detail is `delivered`; otherwise **Pendiente** (including zero details and any `pending`/`shipped` detail). It changes only by editing store detail statuses.
+- Detail status UI exposes all enum values: Pendiente (`pending`), Enviado (`shipped`), Entregado (`delivered`).
+- `EditShippingDialog` updates the shipment `description` and each existing detail's dates, weight, unit and status. Store is immutable there. Weight is optional; selecting/typing a weight requires a unit loaded from `settings.units` (existing detail units are preserved); clearing the weight clears the unit. Saves snapshot both tables and restore on partial failure.
+- Store-products page (`/pedidos/$shippingId/tiendas/$storeId`) lists `order_items` filtered by that shipment's orders **and** that store, including customer, order #/date/status, price and subtotal, and links each item to `/ordenes/$orderId`. If the store has no products left, it still shows the empty state because details are never auto-deleted.
+- `ensureShippingDetails(shippingId, storeIds)` is the shared helper used by order create/edit: deduplicates store ids, reads existing details for that shipment, and inserts missing ones with status `pending`. It never removes existing details. Returns created detail ids so failed order writes can clean up only the details they added.
+- Shipping description is shown in the detail header, not repeated in each store row. Shipping description is not displayed on the store-products page.
+
+## Orders (`/nueva-orden`, `/ordenes/$orderId`)
 
 - Reusable order code lives in `src/features/orders/` (types, calculations, data, payments helpers, `order-items-form`, `order-totals`, `order-detail-view`, `order-edit-form`, `update-order`, `delete-order`, `customer-combobox`, `order-status-badge`).
 - **`settings.product_commission` is labeled "Envío" in the UI but the DB key stays `product_commission`.** It is charged **once per unit (sum of quantities), not per row**: `total_commission = products_total × shippingPerProduct`. This changed from the old per-row rule.
@@ -98,14 +118,15 @@ There is **no test framework configured**. Quick verification loop is: `pnpm lin
 - Historical orders keep their old per-row totals; only new/edited orders use the unit rule. No automatic recompute migration was run.
 - Order items are edited **inline in one list** (`order-items-form.tsx`): `description` (required), `store` (select from the `stores` table; the option label is `description` and the saved value is `id`), `quantity` (default 1), `unit_price` (required > 0). There is no per-item dialog and no URL/image field.
 - Store loading, display and synchronization live in `src/features/stores/`. `loadOrderSettings()` loads `stores` in parallel with `settings`; order details and the customer ficha also load the store list to translate IDs back to descriptions.
-- `/configuracion` still edits stores as one comma-separated field, but saves against the `stores` table: new descriptions are inserted, removed rows are deleted, and reordering causes no writes. If a removed store is referenced by `order_items` or `shipping_details`, the whole save is blocked before any write and the UI names the stores in use. Renaming is treated as delete plus insert because the text field carries no IDs.
+- `/configuracion` still edits stores as one comma-separated field, but saves against the `stores` table: new descriptions are inserted, removed rows are deleted, and reordering causes no writes. If a removed store is referenced by `order_items` or `shipping_details`, the whole save is blocked before any write and the UI names the stores in use. Renaming is treated as delete plus insert because the text field carries no IDs. Weight units are read from `settings.units` (still edited directly in DB; no UI field yet).
 - **Price inputs store the raw text; parse only at compute/save time.** `OrderItemDraft.unit_price` is a `string`. `itemSubtotal` calls `parseDecimal` internally; `isValidPrice` gates submit; `update-order`/`nueva-orden` write `roundMoney(parseDecimal(...))` to the DB. Never normalize the input's `value` on each keystroke, that is what used to strip `17,43` / `17.` while typing (supports both comma and dot).
-- Create (`/nueva-orden`): pick customer + inline products. Date defaults to today, status `pending`, discount 0. Insert `orders` → recover `order_id` → insert all `order_items`; if the items insert fails, delete the just-created order to compensate.
-- Edit (`/ordenes/$orderId`): snapshots items, deletes removed, updates existing, inserts new, then updates `orders`; any failure restores the snapshot and reloads with a notice.
+- Create (`/nueva-orden?shippingId=...`): **requires** a shipping id; without it the page shows an error with a link back to `/pedidos`. Pick customer + inline products. Date defaults to today, status `pending`, discount 0. Insert `orders` (including `shipping_id`) → recover `order_id` → insert all `order_items` → `ensureShippingDetails`. If order items/detail sync fails, delete the created order (and any details it just created) as compensation. After success the page keeps the shipment context and clears customer/items so another order can be added; the header links back to the shipping detail.
+- Edit (`/ordenes/$orderId`): snapshots items, deletes removed, updates existing, inserts new, updates `orders`, then `ensureShippingDetails` for newly used stores; any failure restores the order/items snapshot, cleans up details it just created, and reloads with a notice. Existing shipment details are never deleted even if a store loses all its products. The order cannot be moved to another shipment from the edit form.
 - Status is edited manually via a `<select>` on the detail screen (`paid` / `cancelled` are set by hand). Payments only move `pending ↔ partially_paid` (see Payments).
-- Delete order (`delete-order.ts`): snapshot `payments`, delete them, delete the order (items cascade). If the order delete fails, re-insert the payment snapshot; if that also fails, surface a specific warning. Never delete the order before its payments.
+- Delete order (`delete-order.ts`): snapshot `payments`, delete them, delete the order (items cascade). If the order delete fails, re-insert the payment snapshot; if that also fails, surface a specific warning. Never delete the order before its payments. Shipping details are always preserved; after deletion navigate back to the parent shipping detail.
+- Order detail shows the parent shipment description and a back link to `/pedidos/$shippingId` (fallback `/pedidos`).
 - Customer search uses the shadcn Combobox (300 ms debounce, stale-response protection via a request id). `CustomerCombobox` takes an optional `onCreateCustomer` prop; when present its "Registrar un cliente" empty state becomes a button that closes the popup (controlled `open`) and opens `CustomerFormDialog`, auto-selecting the new customer. Used by `/nueva-orden`.
-- List (`/ordenes`): mobile-first single list (no separate desktop table), filter is all + the four enum states (the old `active` grouping and saldo columns are gone). Each row shows id, date, status badge, customer, total, and per-currency abonos.
+- There is **no standalone orders list** anymore: `/ordenes` redirects to `/pedidos`. Customer ficha still shows that customer's orders.
 
 ## Payments (`src/features/payments/`)
 
@@ -145,14 +166,14 @@ There is **no test framework configured**. Quick verification loop is: `pnpm lin
 - **Vite 8 is Rolldown-based** — that's why the Babel plugin is `@rolldown/plugin-babel`, not the classic `@vitejs/plugin-react`.
 - oxlint only enforces `react/rules-of-hooks` (error) and `react/only-export-components` (warn). TanStack route files export `Route` + a component and always warn; that is accepted, don't split route files. Data-loading `useEffect`s also trigger `react/set-state-in-effect` warnings repo-wide; they are expected and don't fail anything. Don't add ESLint.
 - Base UI specifics used here: `Combobox.Root` supports controlled `open`/`onOpenChange` (used to close the popup before opening a modal); `Select` accepts `value`/`onValueChange` with `<SelectItem>` children and no `items` prop; `Dialog` blocks via a wrapped `onOpenChange`.
-- Cross-page refresh after writes uses `window.dispatchEvent(new Event("orders:changed"))`; route lists refetch on mount.
+- Cross-page refresh after writes uses `window.dispatchEvent(new Event("orders:changed"))` and `window.dispatchEvent(new Event("shipping:changed"))`; route pages refetch on mount, and the shipping list/detail also reload explicitly after create/edit.
 - The date cell-size override for the shadcn Calendar is gone with the date picker; `datetime-local` native inputs are used for payments instead.
 - Static assets go in `public/` (e.g. `favicon.svg` referenced by `index.html`) or imported from `src/assets/`.
 - `DESIGN.md` exists but is empty; design direction lives in this file plus the antislop skill guidance.
 
 ## Smoke-testing without a browser
 
-- `pnpm dev` + `curl -o /dev/null -w '%{http_code}' http://localhost:<port>/...` catches module-transform errors per route (200 = OK). Used routes to check: `/`, `/ordenes`, `/clientes`, `/configuracion`, `/nueva-orden`, `/ordenes/1`, `/clientes/1`.
+- `pnpm dev` + `curl -o /dev/null -w '%{http_code}' http://localhost:<port>/...` catches module-transform errors per route (200 = OK). Used routes to check: `/`, `/pedidos`, `/clientes`, `/configuracion`, `/nueva-orden`, `/nueva-orden?shippingId=1`, `/pedidos/1`, `/pedidos/1/tiendas/1`, `/ordenes`, `/ordenes/1`, `/clientes/1`.
 - To check a component's rendered HTML (e.g. shadcn + Base UI `render` composition), build it for SSR:
   `pnpm exec vite build --ssr <entry.tsx> --outDir .ssr-check && node -e "import('./.ssr-check/<entry>.js').then(m => console.log(m.render()))"`.
   The output dir must be **inside the repo** so Node resolves `react-dom`; delete it afterwards.
@@ -162,4 +183,4 @@ There is **no test framework configured**. Quick verification loop is: `pnpm lin
 - Git repo on branch `master`, deployed to GitHub Pages on every push.
 - README is the unmodified Vite template README; trust `package.json` scripts as the source of truth.
 - This repo is developed with the **antislop** skill active in "during" mode: every UI decision needs a purpose, contrast is script-checked, mobile is the primary target, and the app must stay as dead-simple as the owner's paper notepad.
-- Recent refactor summary: removed Dashboard and the `/pagos` page; renamed "Órdenes" to "Pedidos"; switched Envío to per-unit and `products_total` to quantity sum; removed all balance/BCV/conversion logic and the `product_url`/`attachment_path`/`original_amount`/`base_amount`/`exchange_rate` fields; repainted the theme pastel rose; made payment editing/deletion a single in-modal flow with status sync; added order deletion (with payment snapshot compensation) and blocked customer deletion when orders exist; enabled inline customer creation from the new-order combobox.
+- Recent refactor summary: implemented **Pedidos** backed by `shipping`/`shipping_details` (list with Pendientes/Todos default filter, create/edit shipment modals, store rows with dates/weight/unit/status, derived Entregada/Pendiente status, store-products view); `/pedidos` is now the home and `/ordenes` redirects to it; orders require `shipping_id` and sync missing `shipping_details` on create/edit without ever removing existing ones; order deletion preserves shipment details; terminology fixed so Pedido = shipping and Orden = order. Earlier refactors: removed Dashboard and `/pagos`; renamed "Órdenes" to "Pedidos" (now split into Pedidos/Órdenes); switched Envío to per-unit and `products_total` to quantity sum; removed all balance/BCV/conversion logic and the `product_url`/`attachment_path`/`original_amount`/`base_amount`/`exchange_rate` fields; repainted the theme pastel rose; made payment editing/deletion a single in-modal flow with status sync; added order deletion (with payment snapshot compensation) and blocked customer deletion when orders exist; enabled inline customer creation from the new-order combobox.
