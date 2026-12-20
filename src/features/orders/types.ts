@@ -1,4 +1,5 @@
 import type { Database } from "../../types/database"
+import type { StoreOption } from "../stores/types"
 
 export type CustomerOption = {
   customer_id: number
@@ -51,7 +52,7 @@ export type PaymentRecord = {
 
 export type OrderSettings = {
   shippingPerProduct: number
-  stores: string[]
+  stores: StoreOption[]
   coins: string[]
 }
 
@@ -78,4 +79,5 @@ export type OrderDetailData = {
   customer: CustomerOption | null
   items: DbOrderItem[]
   payments: PaymentRecord[]
+  stores: StoreOption[]
 }

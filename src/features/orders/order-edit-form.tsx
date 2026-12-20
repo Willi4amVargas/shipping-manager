@@ -52,7 +52,7 @@ export function OrderEditForm({
     storedItems.map((item) => ({
       draftId: `item-${item.item_id}`,
       item_id: item.item_id,
-      store: item.store ?? settings.stores[0] ?? "",
+      store: item.store ?? settings.stores[0]?.id ?? "",
       description: item.description ?? "",
       quantity: item.quantity,
       unit_price: String(item.unit_price),
@@ -62,11 +62,16 @@ export function OrderEditForm({
   const [saveError, setSaveError] = useState("")
 
   const stores = useMemo(() => {
-    const values = new Set(settings.stores)
+    const values = new Map(settings.stores.map((store) => [store.id, store]))
     for (const item of storedItems) {
-      if (item.store) values.add(item.store)
+      if (item.store && !values.has(item.store)) {
+        values.set(item.store, {
+          id: item.store,
+          description: item.store,
+        })
+      }
     }
-    return [...values]
+    return [...values.values()]
   }, [settings.stores, storedItems])
 
   const discount = getDiscountState(discountInput)
@@ -81,7 +86,11 @@ export function OrderEditForm({
   )
 
   const canSave =
-    Boolean(customer) && items.length > 0 && discount.valid && !saving
+    Boolean(customer) &&
+    items.length > 0 &&
+    items.every((item) => Boolean(item.store)) &&
+    discount.valid &&
+    !saving
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -104,6 +113,10 @@ export function OrderEditForm({
     )
     if (invalid) {
       setSaveError("Cada producto necesita descripción y un precio mayor que cero.")
+      return
+    }
+    if (items.some((item) => !item.store)) {
+      setSaveError("Cada producto necesita una tienda.")
       return
     }
 

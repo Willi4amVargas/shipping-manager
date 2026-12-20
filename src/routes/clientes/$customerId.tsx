@@ -41,6 +41,8 @@ import type {
   OrderStatus,
   PaymentRecord,
 } from "../../features/orders/types"
+import { loadStores, storeDescription } from "../../features/stores/data"
+import type { StoreOption } from "../../features/stores/types"
 import { CustomerFormDialog } from "./-components/CustomerFormDialog"
 
 type CustomerOrder = {
@@ -93,6 +95,7 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
 
   const [customer, setCustomer] = useState<CustomerOption | null>(null)
   const [orders, setOrders] = useState<CustomerOrder[]>([])
+  const [stores, setStores] = useState<StoreOption[]>([])
   const [paymentInfo, setPaymentInfo] = useState<string | null>(null)
   const [loading, setLoading] = useState(validId)
   const [error, setError] = useState(false)
@@ -133,8 +136,9 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
       getCustomer(id),
       getCustomerOrders(id),
       getPaymentInfo(),
+      loadStores(),
     ])
-      .then(([customerRes, ordersRes, settingsRes]) => {
+      .then(([customerRes, ordersRes, settingsRes, storeRows]) => {
         if (cancelled) return
         if (customerRes.error) throw customerRes.error
         if (ordersRes.error) throw ordersRes.error
@@ -147,6 +151,7 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
         }
         setCustomer(customerData)
         setOrders((ordersRes.data as CustomerOrder[]) ?? [])
+        setStores(storeRows)
 
         const rows = settingsRes.data ?? []
         const paymentValue = rows.find(
@@ -213,7 +218,9 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
         for (const item of order.order_items ?? []) {
           const quantity =
             item.quantity > 1 ? ` x${item.quantity}` : ""
-          const store = item.store ? ` (${item.store})` : ""
+          const store = item.store
+            ? ` (${storeDescription(stores, item.store)})`
+            : ""
           lines.push(`- ${item.description}${store}${quantity}`)
         }
         lines.push(`Total: ${formatCurrency(order.grand_total)}`)
@@ -232,7 +239,7 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
       lines.push("", "Datos de pago:", paymentInfo)
     }
     return lines.join("\n")
-  }, [customer, orders, paymentInfo])
+  }, [customer, orders, paymentInfo, stores])
 
   const whatsappUrl = customer?.phone
     ? `https://wa.me/${customer.phone.replace(/\D/g, "")}?text=${encodeURIComponent(whatsappMessage)}`
@@ -558,6 +565,7 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
           ) : (
             <OrderDialogContent
               order={selectedOrder}
+              stores={stores}
               onCharge={() => setPayMode(true)}
               onEditPayment={(payment) => {
                 setSelectedOrderId(null)
@@ -574,10 +582,12 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
 
 function OrderDialogContent({
   order,
+  stores,
   onCharge,
   onEditPayment,
 }: {
   order: CustomerOrder
+  stores: StoreOption[]
   onCharge: () => void
   onEditPayment: (payment: {
     payment_id: number
@@ -622,7 +632,9 @@ function OrderDialogContent({
                       {item.description || "Sin descripción"}
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                      {item.store ? `${item.store} · ` : ""}
+                      {item.store
+                        ? `${storeDescription(stores, item.store)} · `
+                        : ""}
                       {item.quantity} × {formatCurrency(item.unit_price)}
                     </p>
                   </div>

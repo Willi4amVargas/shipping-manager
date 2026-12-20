@@ -1,4 +1,6 @@
+import { hasError, rowsFrom } from "../../lib/data-api"
 import { neon } from "../../lib/neon"
+import { loadStores } from "../stores/data"
 import { parseDecimal } from "./calculations"
 import type {
   CustomerOption,
@@ -10,6 +12,8 @@ import type {
   OrderStatus,
   PaymentRecord,
 } from "./types"
+
+export { hasError, rowsFrom } from "../../lib/data-api"
 
 export const ORDER_STATUS_OPTIONS: Array<{
   value: OrderStatus
@@ -29,23 +33,6 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
 }
 
 export const ACTIVE_STATUSES: OrderStatus[] = ["pending", "partially_paid"]
-
-export const rowsFrom = <T,>(response: unknown): T[] => {
-  if (Array.isArray(response)) return response as T[]
-  if (!response || typeof response !== "object") return []
-  const value = response as { results?: unknown; data?: unknown }
-  if (Array.isArray(value.results)) return value.results as T[]
-  if (Array.isArray(value.data)) return value.data as T[]
-  return []
-}
-
-export const hasError = (response: unknown): boolean =>
-  Boolean(
-    response &&
-      typeof response === "object" &&
-      "error" in response &&
-      (response as { error?: unknown }).error,
-  )
 
 const numeric = (value: unknown) => {
   const parsed = Number(value)
@@ -90,25 +77,26 @@ const normalizeList = (value: string | undefined) =>
 
 export const loadOrderSettings = async (): Promise<SettingsResult> => {
   try {
-    const response = await neon.from("settings").select("*")
+    const [response, stores] = await Promise.all([
+      neon.from("settings").select("*"),
+      loadStores(),
+    ])
     if (hasError(response)) throw response.error
 
     const rows = rowsFrom<SettingRow>(response)
     const commissionRow = rows.find(
       (row) => row.setting_key === "product_commission",
     )
-    const storesRow = rows.find((row) => row.setting_key === "stores")
     const coinsRow = rows.find((row) => row.setting_key === "coins")
 
-    if (!commissionRow || !storesRow) {
+    if (!commissionRow) {
       return {
         ok: false,
-        message: "Faltan Envío o Tiendas en la configuración.",
+        message: "Falta el Envío en la configuración.",
       }
     }
 
     const shippingPerProduct = parseDecimal(commissionRow.setting_value)
-    const stores = normalizeList(storesRow.setting_value)
 
     if (!Number.isFinite(shippingPerProduct) || shippingPerProduct < 0) {
       return {
@@ -118,7 +106,7 @@ export const loadOrderSettings = async (): Promise<SettingsResult> => {
     }
 
     if (stores.length === 0) {
-      return { ok: false, message: "La configuración no contiene tiendas." }
+      return { ok: false, message: "La lista de tiendas está vacía." }
     }
 
     const coins = normalizeList(coinsRow?.setting_value ?? "USD")
@@ -194,11 +182,13 @@ export const loadOrderDetail = async (
   orderId: number,
 ): Promise<OrderDetailResult> => {
   try {
-    const [orderResponse, itemsResponse, paymentsResponse] = await Promise.all([
-      neon.from("orders").select("*").eq("order_id", orderId),
-      neon.from("order_items").select("*").eq("order_id", orderId),
-      neon.from("payments").select("*").eq("order_id", orderId),
-    ])
+    const [orderResponse, itemsResponse, paymentsResponse, stores] =
+      await Promise.all([
+        neon.from("orders").select("*").eq("order_id", orderId),
+        neon.from("order_items").select("*").eq("order_id", orderId),
+        neon.from("payments").select("*").eq("order_id", orderId),
+        loadStores(),
+      ])
 
     if (
       hasError(orderResponse) ||
@@ -236,6 +226,7 @@ export const loadOrderDetail = async (
           .sort((a, b) =>
             (b.payment_date ?? "").localeCompare(a.payment_date ?? ""),
           ),
+        stores,
       },
     }
   } catch {

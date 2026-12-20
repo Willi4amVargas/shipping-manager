@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "../../components/ui/select"
 import { PaymentList } from "../payments/payment-list"
+import { storeDescription } from "../stores/data"
 import { formatCurrency, roundMoney } from "./calculations"
 import { ORDER_STATUS_OPTIONS } from "./data"
 import { OrderStatusBadge } from "./order-status-badge"
@@ -48,7 +49,7 @@ export function OrderDetailView({
   statusSaving,
   onDelete,
 }: OrderDetailViewProps) {
-  const { order, customer, items, payments } = detail
+  const { order, customer, items, payments, stores } = detail
 
   const merchandiseTotal = roundMoney(
     items.reduce((sum, item) => sum + Number(item.subtotal || 0), 0),
@@ -194,7 +195,9 @@ export function OrderDetailView({
                       {item.description || "Sin descripción"}
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                      {item.store ? `${item.store} · ` : ""}
+                      {item.store
+                        ? `${storeDescription(stores, item.store)} · `
+                        : ""}
                       {item.quantity} × {formatCurrency(item.unit_price)}
                     </p>
                   </div>

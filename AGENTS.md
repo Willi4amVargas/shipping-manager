@@ -81,12 +81,13 @@ There is **no test framework configured**. Quick verification loop is: `pnpm lin
 
 - Enum `order_status`: `pending | partially_paid | paid | cancelled`.
 - `customers(customer_id, name NOT NULL, phone, email, created_at)`.
-- `orders(order_id, customer_id → customers, order_date, status, products_total, total_commission, discount, grand_total)`.
-- `order_items(item_id, order_id → orders **ON DELETE CASCADE**, store varchar(20), description, quantity default 1, unit_price NOT NULL, subtotal NOT NULL)`.
+- `orders(order_id, customer_id → customers, shipping_id → shipping, order_date, status, products_total, total_commission, discount, grand_total)`.
+- `order_items(item_id, order_id → orders **ON DELETE CASCADE**, store → stores **by id**, description, quantity default 1, unit_price NOT NULL, subtotal NOT NULL)`.
+- `stores(id, description)`. `id` is the value stored in `order_items.store` and `shipping_details.store`; `description` is what the UI shows.
 - `payments(payment_id, order_id → orders **NO cascade**, payment_date, currency varchar(5) NOT NULL, payment_method NOT NULL, reference_number, total_payment, CHECK total_payment > 0)`.
-- `settings(setting_key PK varchar(50), setting_value varchar(100))`. Keys used: `coins` (CSV), `product_commission` (per-unit Envío), `stores` (CSV), `payment_info` (WhatsApp text).
-- FK consequences to respect: deleting an order must delete its `payments` first (no cascade); deleting a customer with orders fails, and payments would be orphaned.
-- **Neon Data API returns `{ data, error }` and does NOT throw.** Always check with `hasError()` / read rows with `rowsFrom()` from `src/features/orders/data.ts`. There is no cross-table transaction, no direct upsert, and no nested transaction; multi-step writes are done with snapshot/compensation. `.select()`, `.eq()`, `.neq()`, `.in()`, `.order()`, `.maybeSingle()`, `.delete().select()` are all used here.
+- `settings(setting_key PK varchar(50), setting_value varchar(100))`. Keys used: `coins` (CSV), `product_commission` (per-unit Envío), `payment_info` (WhatsApp text). Stores are **not** a settings row.
+- FK consequences to respect: deleting an order must delete its `payments` first (no cascade); deleting a customer with orders fails, and payments would be orphaned; a store referenced by `order_items` or `shipping_details` cannot be deleted.
+- **Neon Data API returns `{ data, error }` and does NOT throw.** Always check with `hasError()` / read rows with `rowsFrom()` from `src/lib/data-api.ts` (re-exported by `src/features/orders/data.ts`). There is no cross-table transaction, no direct upsert, and no nested transaction; multi-step writes are done with snapshot/compensation. `.select()`, `.eq()`, `.neq()`, `.in()`, `.order()`, `.maybeSingle()`, `.delete().select()` are all used here.
 
 ## Orders (`/ordenes`, `/nueva-orden`, `/ordenes/$orderId`)
 
@@ -95,7 +96,9 @@ There is **no test framework configured**. Quick verification loop is: `pnpm lin
 - **`orders.products_total` is now the SUM of item quantities** (schema type is numeric but treated as an integer count), not the row count. `total_commission = products_total × product_commission`.
 - `discount` is a percentage of `(merchandise_total + total_commission)`; `grand_total = merchandise_total + total_commission - discount_amount`. `merchandise_total` is derived in the UI from item subtotals and is not stored.
 - Historical orders keep their old per-row totals; only new/edited orders use the unit rule. No automatic recompute migration was run.
-- Order items are edited **inline in one list** (`order-items-form.tsx`): `description` (required), `store` (select from `settings.stores`), `quantity` (default 1), `unit_price` (required > 0). There is no per-item dialog and no URL/image field.
+- Order items are edited **inline in one list** (`order-items-form.tsx`): `description` (required), `store` (select from the `stores` table; the option label is `description` and the saved value is `id`), `quantity` (default 1), `unit_price` (required > 0). There is no per-item dialog and no URL/image field.
+- Store loading, display and synchronization live in `src/features/stores/`. `loadOrderSettings()` loads `stores` in parallel with `settings`; order details and the customer ficha also load the store list to translate IDs back to descriptions.
+- `/configuracion` still edits stores as one comma-separated field, but saves against the `stores` table: new descriptions are inserted, removed rows are deleted, and reordering causes no writes. If a removed store is referenced by `order_items` or `shipping_details`, the whole save is blocked before any write and the UI names the stores in use. Renaming is treated as delete plus insert because the text field carries no IDs.
 - **Price inputs store the raw text; parse only at compute/save time.** `OrderItemDraft.unit_price` is a `string`. `itemSubtotal` calls `parseDecimal` internally; `isValidPrice` gates submit; `update-order`/`nueva-orden` write `roundMoney(parseDecimal(...))` to the DB. Never normalize the input's `value` on each keystroke, that is what used to strip `17,43` / `17.` while typing (supports both comma and dot).
 - Create (`/nueva-orden`): pick customer + inline products. Date defaults to today, status `pending`, discount 0. Insert `orders` → recover `order_id` → insert all `order_items`; if the items insert fails, delete the just-created order to compensate.
 - Edit (`/ordenes/$orderId`): snapshots items, deletes removed, updates existing, inserts new, then updates `orders`; any failure restores the snapshot and reloads with a notice.

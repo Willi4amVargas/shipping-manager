@@ -79,7 +79,12 @@ function NuevaOrden() {
     Boolean(settings) &&
     Boolean(customer) &&
     items.length > 0 &&
-    items.every((item) => item.description.trim() && isValidPrice(item.unit_price)) &&
+    items.every(
+      (item) =>
+        Boolean(item.store) &&
+        item.description.trim() &&
+        isValidPrice(item.unit_price),
+    ) &&
     !saving
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -103,6 +108,10 @@ function NuevaOrden() {
       items.some((item) => !item.description.trim() || !isValidPrice(item.unit_price))
     ) {
       setSaveError("Cada producto necesita descripción y un precio mayor que cero.")
+      return
+    }
+    if (items.some((item) => !item.store)) {
+      setSaveError("Cada producto necesita una tienda.")
       return
     }
 

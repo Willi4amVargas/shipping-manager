@@ -1,19 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { RefreshCw, ShieldAlert } from "lucide-react"
+import { hasError, rowsFrom } from "../lib/data-api"
 import { neon } from "../lib/neon"
 import { Button } from "../components/ui/button"
 import { Input } from "../components/ui/input"
 import { Label } from "../components/ui/label"
+import {
+  findStoresInUse,
+  loadStores,
+  planStoreChanges,
+  syncStores,
+} from "../features/stores/data"
+import type { StoreOption } from "../features/stores/types"
 
 type SettingRow = {
   setting_key: string
   setting_value: string
-}
-
-const rowsFrom = (response: any): SettingRow[] => {
-  if (Array.isArray(response)) return response
-  return response.results ?? response.data ?? []
 }
 
 const parseList = (value: string) =>
@@ -37,6 +40,7 @@ function Configuracion() {
   const [coins, setCoins] = useState("")
   const [commission, setCommission] = useState("")
   const [stores, setStores] = useState("")
+  const [initialStores, setInitialStores] = useState<StoreOption[]>([])
   const [paymentInfo, setPaymentInfo] = useState("")
 
   const savedTimer = useRef<number | null>(null)
@@ -51,7 +55,13 @@ function Configuracion() {
     setLoading(true)
     setError(false)
     try {
-      const rows = rowsFrom(await neon.from("settings").select("*"))
+      const [settingsResponse, storeRows] = await Promise.all([
+        neon.from("settings").select("*"),
+        loadStores(),
+      ])
+      if (hasError(settingsResponse)) throw settingsResponse.error
+
+      const rows = rowsFrom<SettingRow>(settingsResponse)
       setCoins(
         rows.find((r) => r.setting_key === "coins")?.setting_value ?? "",
       )
@@ -59,9 +69,8 @@ function Configuracion() {
         rows.find((r) => r.setting_key === "product_commission")
           ?.setting_value ?? "",
       )
-      setStores(
-        rows.find((r) => r.setting_key === "stores")?.setting_value ?? "",
-      )
+      setInitialStores(storeRows)
+      setStores(storeRows.map((store) => store.description).join(", "))
       setPaymentInfo(
         rows.find((r) => r.setting_key === "payment_info")?.setting_value ?? "",
       )
@@ -77,18 +86,30 @@ function Configuracion() {
   }, [fetchSettings])
 
   const upsertSetting = async (key: string, value: string) => {
-    const existing = rowsFrom(
-      await neon.from("settings").select("*").eq("setting_key", key),
-    )
-    if (existing.length > 0) {
-      await neon
-        .from("settings")
-        .update({ setting_value: value })
-        .eq("setting_key", key)
-    } else {
-      await neon
-        .from("settings")
-        .insert({ setting_key: key, setting_value: value })
+    const selectResponse = await neon
+      .from("settings")
+      .select("*")
+      .eq("setting_key", key)
+    if (hasError(selectResponse)) throw selectResponse.error
+
+    const existing = rowsFrom<SettingRow>(selectResponse)
+    const writeResponse =
+      existing.length > 0
+        ? await neon
+            .from("settings")
+            .update({ setting_value: value })
+            .eq("setting_key", key)
+            .select("setting_key")
+        : await neon
+            .from("settings")
+            .insert({ setting_key: key, setting_value: value })
+            .select("setting_key")
+
+    if (
+      hasError(writeResponse) ||
+      rowsFrom<{ setting_key: string }>(writeResponse).length !== 1
+    ) {
+      throw new Error(`No se pudo guardar el ajuste ${key}.`)
     }
   }
 
@@ -129,10 +150,42 @@ function Configuracion() {
 
     setSaving(true)
     try {
+      const plan = planStoreChanges(initialStores, storeList)
+      if (plan.removals.length > 0) {
+        let storesInUse: StoreOption[]
+        try {
+          storesInUse = await findStoresInUse(plan.removals)
+        } catch {
+          setFormError(
+            "No se pudo comprobar si las tiendas están en uso. No se guardó la configuración.",
+          )
+          return
+        }
+
+        if (storesInUse.length > 0) {
+          setFormError(
+            `No se guardaron los cambios. Estas tiendas están en uso: ${storesInUse
+              .map((store) => store.description)
+              .join(", ")}. Consérvalas en la lista para no romper pedidos o envíos.`,
+          )
+          return
+        }
+      }
+
       await upsertSetting("coins", coinList.join(", "))
       await upsertSetting("product_commission", String(commissionNumber))
-      await upsertSetting("stores", storeList.join(", "))
       await upsertSetting("payment_info", paymentInfo)
+
+      const storeResult = await syncStores(initialStores, storeList)
+      if (!storeResult.ok) {
+        setFormError(storeResult.message)
+        return
+      }
+
+      setInitialStores(storeResult.stores)
+      setStores(
+        storeResult.stores.map((store) => store.description).join(", "),
+      )
       setSaved(true)
       if (savedTimer.current) window.clearTimeout(savedTimer.current)
       savedTimer.current = window.setTimeout(() => setSaved(false), 2500)
@@ -214,7 +267,8 @@ function Configuracion() {
               className="h-11 sm:h-9"
             />
             <p className="text-xs text-muted-foreground">
-              Separadas por comas. Cada una con máximo 20 caracteres.
+              Separadas por comas. Cada una con máximo 20 caracteres. No se
+              pueden eliminar las tiendas que ya tienen pedidos.
             </p>
           </section>
 

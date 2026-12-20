@@ -9,12 +9,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select"
+import type { StoreOption } from "../stores/types"
 import { formatCurrency, itemSubtotal } from "./calculations"
 import type { OrderItemDraft } from "./types"
 
 type OrderItemsFormProps = {
   items: OrderItemDraft[]
-  stores: string[]
+  stores: StoreOption[]
   disabled?: boolean
   onChange: (items: OrderItemDraft[]) => void
 }
@@ -33,7 +34,7 @@ export function OrderItemsForm({
   disabled = false,
   onChange,
 }: OrderItemsFormProps) {
-  const defaultStore = stores[0] ?? ""
+  const defaultStore = stores[0]?.id ?? ""
 
   const addItem = () => onChange([...items, newDraft(defaultStore)])
 
@@ -124,6 +125,10 @@ export function OrderItemsForm({
                       Tienda
                     </Label>
                     <Select
+                      items={stores.map((store) => ({
+                        label: store.description,
+                        value: store.id,
+                      }))}
                       value={item.store}
                       onValueChange={(value) =>
                         updateItem(item.draftId, { store: value ?? defaultStore })
@@ -138,8 +143,12 @@ export function OrderItemsForm({
                       </SelectTrigger>
                       <SelectContent>
                         {stores.map((store) => (
-                          <SelectItem key={store} value={store} className="min-h-11 sm:min-h-0">
-                            {store}
+                          <SelectItem
+                            key={store.id}
+                            value={store.id}
+                            className="min-h-11 sm:min-h-0"
+                          >
+                            {store.description}
                           </SelectItem>
                         ))}
                       </SelectContent>
