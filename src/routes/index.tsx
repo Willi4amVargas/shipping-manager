@@ -5,5 +5,5 @@ export const Route = createFileRoute("/")({
 })
 
 function Home() {
-  return <Navigate to="/ordenes" replace />
+  return <Navigate to="/pedidos" replace />
 }

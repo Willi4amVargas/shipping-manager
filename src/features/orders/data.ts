@@ -1,5 +1,6 @@
 import { hasError, rowsFrom } from "../../lib/data-api"
 import { neon } from "../../lib/neon"
+import type { ShippingRecord } from "../shipping/types"
 import { loadStores } from "../stores/data"
 import { parseDecimal } from "./calculations"
 import type {
@@ -190,28 +191,34 @@ export const loadOrderDetail = async (
         loadStores(),
       ])
 
-    if (
-      hasError(orderResponse) ||
-      hasError(itemsResponse) ||
-      hasError(paymentsResponse)
-    ) {
-      throw new Error("No se pudo leer el pedido.")
+    if (hasError(orderResponse) || hasError(itemsResponse) || hasError(paymentsResponse)) {
+      throw new Error("No se pudo leer la orden.")
     }
 
     const [order] = rowsFrom<OrderRecord>(orderResponse)
     if (!order) {
-      return { ok: false, message: "El pedido no existe." }
+      return { ok: false, message: "La orden no existe." }
     }
 
-    let customer: CustomerOption | null = null
-    if (order.customer_id != null) {
-      const customerResponse = await neon
-        .from("customers")
-        .select("customer_id, name, email, phone")
-        .eq("customer_id", order.customer_id)
-      if (hasError(customerResponse)) throw customerResponse.error
-      customer = rowsFrom<CustomerOption>(customerResponse)[0] ?? null
+    const [customerResponse, shippingResponse] = await Promise.all([
+      order.customer_id == null
+        ? Promise.resolve(null)
+        : neon
+            .from("customers")
+            .select("customer_id, name, email, phone")
+            .eq("customer_id", order.customer_id),
+      neon.from("shipping").select("*").eq("id", order.shipping_id),
+    ])
+
+    if (customerResponse && hasError(customerResponse)) {
+      throw customerResponse.error
     }
+    if (hasError(shippingResponse)) throw shippingResponse.error
+
+    const customer = customerResponse
+      ? (rowsFrom<CustomerOption>(customerResponse)[0] ?? null)
+      : null
+    const shipping = rowsFrom<ShippingRecord>(shippingResponse)[0] ?? null
 
     return {
       ok: true,
@@ -227,12 +234,13 @@ export const loadOrderDetail = async (
             (b.payment_date ?? "").localeCompare(a.payment_date ?? ""),
           ),
         stores,
+        shipping,
       },
     }
   } catch {
     return {
       ok: false,
-      message: "No se pudo cargar el pedido. Revisa la conexión.",
+      message: "No se pudo cargar la orden. Revisa la conexión.",
     }
   }
 }

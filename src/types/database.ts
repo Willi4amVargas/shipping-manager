@@ -199,8 +199,8 @@ export type Database = {
       }
       shipping_details: {
         Row: {
-          delivery_end_date: string
-          delivery_start_date: string
+          delivery_end_date: string | null
+          delivery_start_date: string | null
           id: string
           shipping_id: string
           status: Database["public"]["Enums"]["shipping_status"]
@@ -209,8 +209,8 @@ export type Database = {
           weight: number | null
         }
         Insert: {
-          delivery_end_date: string
-          delivery_start_date: string
+          delivery_end_date?: string | null
+          delivery_start_date?: string | null
           id?: string
           shipping_id: string
           status: Database["public"]["Enums"]["shipping_status"]
@@ -219,8 +219,8 @@ export type Database = {
           weight?: number | null
         }
         Update: {
-          delivery_end_date?: string
-          delivery_start_date?: string
+          delivery_end_date?: string | null
+          delivery_start_date?: string | null
           id?: string
           shipping_id?: string
           status?: Database["public"]["Enums"]["shipping_status"]

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { ArrowLeft, RefreshCw, ShieldAlert } from "lucide-react"
 import { neon } from "../lib/neon"
-import { Button } from "../components/ui/button"
+import { Button, buttonVariants } from "../components/ui/button"
 import { Label } from "../components/ui/label"
 import {
   calculateOrderTotals,
@@ -18,6 +18,12 @@ import { CustomerFormDialog } from "./clientes/-components/CustomerFormDialog"
 import { hasError, loadOrderSettings, rowsFrom } from "../features/orders/data"
 import { OrderItemsForm } from "../features/orders/order-items-form"
 import { GrandTotal, TotalsSummary } from "../features/orders/order-totals"
+import {
+  deleteShippingDetailsByIds,
+  ensureShippingDetails,
+  loadShippingById,
+} from "../features/shipping/data"
+import type { ShippingRecord } from "../features/shipping/types"
 import type {
   CustomerOption,
   OrderItemDraft,
@@ -25,11 +31,23 @@ import type {
   SavedOrder,
 } from "../features/orders/types"
 
+type NuevaOrdenSearch = {
+  shippingId?: string
+}
+
 export const Route = createFileRoute("/nueva-orden")({
+  validateSearch: (search: Record<string, unknown>): NuevaOrdenSearch => ({
+    shippingId:
+      typeof search.shippingId === "string" && search.shippingId.trim()
+        ? search.shippingId
+        : undefined,
+  }),
   component: NuevaOrden,
 })
 
 function NuevaOrden() {
+  const { shippingId } = Route.useSearch()
+  const [shipping, setShipping] = useState<ShippingRecord | null>(null)
   const [settings, setSettings] = useState<OrderSettings | null>(null)
   const [settingsLoading, setSettingsLoading] = useState(true)
   const [settingsError, setSettingsError] = useState("")
@@ -47,22 +65,58 @@ function NuevaOrden() {
   useEffect(() => {
     let cancelled = false
 
-    void loadOrderSettings().then((result) => {
-      if (cancelled) return
-      if (result.ok) {
-        setSettings(result.settings)
-        setSettingsError("")
-      } else {
-        setSettings(null)
-        setSettingsError(result.message)
-      }
+    if (!shippingId) {
+      setShipping(null)
+      setSettings(null)
+      setSettingsError(
+        "Abre un pedido y usa Nuevo para registrar una orden dentro de él.",
+      )
       setSettingsLoading(false)
-    })
+      return
+    }
+
+    const load = async () => {
+      try {
+        const [result, shippingRow] = await Promise.all([
+          loadOrderSettings(),
+          loadShippingById(shippingId),
+        ])
+        if (cancelled) return
+
+        if (result.ok) {
+          setSettings(result.settings)
+          setSettingsError("")
+        } else {
+          setSettings(null)
+          setSettingsError(result.message)
+        }
+
+        if (shippingRow) {
+          setShipping(shippingRow)
+        } else {
+          setShipping(null)
+          setSettingsError(
+            result.ok ? "El pedido seleccionado no existe." : result.message,
+          )
+        }
+      } catch {
+        if (cancelled) return
+        setShipping(null)
+        setSettings(null)
+        setSettingsError(
+          "No se pudieron cargar la configuración y el pedido. Revisa la conexión.",
+        )
+      } finally {
+        if (!cancelled) setSettingsLoading(false)
+      }
+    }
+
+    void load()
 
     return () => {
       cancelled = true
     }
-  }, [settingsRequest])
+  }, [settingsRequest, shippingId])
 
   const retrySettings = () => {
     setSettingsError("")
@@ -77,6 +131,7 @@ function NuevaOrden() {
 
   const canSubmit =
     Boolean(settings) &&
+    Boolean(shipping) &&
     Boolean(customer) &&
     items.length > 0 &&
     items.every(
@@ -96,12 +151,16 @@ function NuevaOrden() {
       setSaveError("No se pudo cargar la configuración de la tienda.")
       return
     }
+    if (!shipping) {
+      setSaveError("Selecciona un pedido antes de crear la orden.")
+      return
+    }
     if (!customer) {
-      setSaveError("Selecciona un cliente antes de crear el pedido.")
+      setSaveError("Selecciona un cliente antes de crear la orden.")
       return
     }
     if (items.length === 0) {
-      setSaveError("Agrega al menos un producto antes de crear el pedido.")
+      setSaveError("Agrega al menos un producto antes de crear la orden.")
       return
     }
     if (
@@ -117,13 +176,16 @@ function NuevaOrden() {
 
     setSaving(true)
     let createdOrderId: number | null = null
+    let createdDetailIds: string[] = []
     let rollbackFailed = false
+    let detailCleanupFailed = false
 
     try {
       const orderResponse = await neon
         .from("orders")
         .insert({
           customer_id: customer.customer_id,
+          shipping_id: shipping.id,
           order_date: toDateInputValue(new Date()),
           status: "pending",
           products_total: totals.productsTotal,
@@ -138,7 +200,7 @@ function NuevaOrden() {
       const orderRows = rowsFrom<{ order_id: number }>(orderResponse)
       const orderId = Number(orderRows[0]?.order_id)
       if (!Number.isInteger(orderId) || orderId <= 0) {
-        throw new Error("El pedido se insertó sin devolver un identificador.")
+        throw new Error("La orden se insertó sin devolver un identificador.")
       }
       createdOrderId = orderId
 
@@ -158,11 +220,21 @@ function NuevaOrden() {
 
       if (hasError(itemResponse)) throw itemResponse.error
       if (rowsFrom(itemResponse).length !== items.length) {
-        throw new Error("No se guardaron todos los productos del pedido.")
+        throw new Error("No se guardaron todos los productos de la orden.")
+      }
+
+      const detailsResult = await ensureShippingDetails(
+        shipping.id,
+        items.map((item) => item.store),
+      )
+      createdDetailIds = detailsResult.created.map((detail) => detail.id)
+      if (!detailsResult.ok) {
+        throw new Error("No se pudieron actualizar las tiendas del pedido.")
       }
 
       setSavedOrder({ orderId, grandTotal: totals.grandTotal })
       window.dispatchEvent(new Event("orders:changed"))
+      window.dispatchEvent(new Event("shipping:changed"))
       setCustomer(null)
       setCustomerPickerKey((value) => value + 1)
       setItems([])
@@ -174,16 +246,29 @@ function NuevaOrden() {
             .delete()
             .eq("order_id", createdOrderId)
             .select("order_id")
-          if (hasError(rollbackResponse)) rollbackFailed = true
+          if (
+            hasError(rollbackResponse) ||
+            rowsFrom(rollbackResponse).length !== 1
+          ) {
+            rollbackFailed = true
+          }
         } catch {
           rollbackFailed = true
         }
       }
 
+      if (!rollbackFailed && createdDetailIds.length > 0) {
+        detailCleanupFailed = !(await deleteShippingDetailsByIds(
+          createdDetailIds,
+        ))
+      }
+
       setSaveError(
         rollbackFailed && createdOrderId !== null
-          ? `No se guardaron los productos. El pedido #${createdOrderId} pudo quedar incompleto; revísalo antes de continuar.`
-          : "No se pudo crear el pedido. Tus datos siguen aquí para intentarlo de nuevo.",
+          ? `No se guardaron los productos. La orden #${createdOrderId} pudo quedar incompleta; revísala antes de continuar.`
+          : detailCleanupFailed
+            ? "No se pudo crear la orden y quedaron tiendas nuevas vacías en el pedido. Revísalo antes de continuar."
+            : "No se pudo crear la orden. Tus datos siguen aquí para intentarlo de nuevo.",
       )
     } finally {
       setSaving(false)
@@ -198,30 +283,44 @@ function NuevaOrden() {
           className="size-6 animate-spin text-primary motion-reduce:animate-none"
         />
         <p className="text-sm text-muted-foreground">
-          Cargando tiendas y Envío...
+          Cargando configuración y pedido...
         </p>
       </div>
     )
   }
 
-  if (settingsError || !settings) {
+  if (settingsError || !settings || !shipping) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <ShieldAlert aria-hidden="true" className="size-7 text-destructive" />
         <div>
-          <h1 className="text-lg font-semibold">No se puede crear un pedido</h1>
+          <h1 className="text-lg font-semibold">No se puede crear una orden</h1>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
             {settingsError ||
               "La configuración de tiendas y Envío no está disponible."}
           </p>
         </div>
-        <Button
-          variant="outline"
-          className="h-11 sm:h-9"
-          onClick={retrySettings}
-        >
-          Reintentar
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Link
+            to="/pedidos"
+            className={buttonVariants({
+              variant: "outline",
+              className: "h-11 gap-2 sm:h-9",
+            })}
+          >
+            <ArrowLeft aria-hidden="true" />
+            Volver a pedidos
+          </Link>
+          {shippingId && (
+            <Button
+              variant="outline"
+              className="h-11 sm:h-9"
+              onClick={retrySettings}
+            >
+              Reintentar
+            </Button>
+          )}
+        </div>
       </div>
     )
   }
@@ -233,15 +332,19 @@ function NuevaOrden() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <Link
-                to="/ordenes"
+                to="/pedidos/$shippingId"
+                params={{ shippingId: shipping.id }}
                 className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground sm:min-h-9"
               >
                 <ArrowLeft aria-hidden="true" className="size-4" />
-                Volver a pedidos
+                Volver al pedido
               </Link>
               <h1 className="mt-1 text-xl font-semibold tracking-tight">
-                Nuevo pedido
+                Nueva orden
               </h1>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Pedido: {shipping.description}
+              </p>
             </div>
           </div>
 
@@ -280,7 +383,7 @@ function NuevaOrden() {
                 className="h-11 min-w-36 px-4"
                 disabled={!canSubmit}
               >
-                {saving ? "Creando..." : "Crear pedido"}
+                {saving ? "Creando..." : "Crear orden"}
               </Button>
             </div>
           </div>
@@ -288,7 +391,7 @@ function NuevaOrden() {
           <div className="mt-2 min-h-5 text-xs">
             {savedOrder ? (
               <p role="status" className="text-primary">
-                Pedido #{savedOrder.orderId} creado por{" "}
+                Orden #{savedOrder.orderId} creada por{" "}
                 {formatCurrency(savedOrder.grandTotal)}.
               </p>
             ) : saveError ? (
@@ -301,7 +404,7 @@ function NuevaOrden() {
                   ? "Agrega al menos un producto para continuar."
                   : !customer
                     ? "Selecciona un cliente para continuar."
-                    : "Los totales se guardarán junto con el pedido."}
+                    : "Los totales se guardarán junto con la orden."}
               </p>
             )}
           </div>

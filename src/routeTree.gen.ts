@@ -20,6 +20,9 @@ import { Route as ClientesIndexRouteImport } from './routes/clientes/index'
 import { Route as ClientesCustomerIdRouteImport } from './routes/clientes/$customerId'
 import { Route as OrdenesIndexRouteImport } from './routes/ordenes/index'
 import { Route as OrdenesOrderIdRouteImport } from './routes/ordenes/$orderId'
+import { Route as PedidosIndexRouteImport } from './routes/pedidos/index'
+import { Route as PedidosShippingIdRouteImport } from './routes/pedidos/$shippingId'
+import { Route as PedidosShippingIdTiendasStoreIdRouteImport } from './routes/pedidos/$shippingId_.tiendas.$storeId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -76,6 +79,22 @@ const OrdenesOrderIdRoute = OrdenesOrderIdRouteImport.update({
   path: '/ordenes/$orderId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PedidosIndexRoute = PedidosIndexRouteImport.update({
+  id: '/pedidos/',
+  path: '/pedidos/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PedidosShippingIdRoute = PedidosShippingIdRouteImport.update({
+  id: '/pedidos/$shippingId',
+  path: '/pedidos/$shippingId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PedidosShippingIdTiendasStoreIdRoute =
+  PedidosShippingIdTiendasStoreIdRouteImport.update({
+    id: '/pedidos/$shippingId_/tiendas/$storeId',
+    path: '/pedidos/$shippingId/tiendas/$storeId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -87,8 +106,11 @@ export interface FileRoutesByFullPath {
   '/auth/$pathname': typeof AuthPathnameRoute
   '/clientes/$customerId': typeof ClientesCustomerIdRoute
   '/ordenes/$orderId': typeof OrdenesOrderIdRoute
+  '/pedidos/$shippingId': typeof PedidosShippingIdRoute
   '/clientes/': typeof ClientesIndexRoute
   '/ordenes/': typeof OrdenesIndexRoute
+  '/pedidos/': typeof PedidosIndexRoute
+  '/pedidos/$shippingId/tiendas/$storeId': typeof PedidosShippingIdTiendasStoreIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -99,8 +121,11 @@ export interface FileRoutesByTo {
   '/auth/$pathname': typeof AuthPathnameRoute
   '/clientes/$customerId': typeof ClientesCustomerIdRoute
   '/ordenes/$orderId': typeof OrdenesOrderIdRoute
+  '/pedidos/$shippingId': typeof PedidosShippingIdRoute
   '/clientes': typeof ClientesIndexRoute
   '/ordenes': typeof OrdenesIndexRoute
+  '/pedidos': typeof PedidosIndexRoute
+  '/pedidos/$shippingId/tiendas/$storeId': typeof PedidosShippingIdTiendasStoreIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -113,8 +138,11 @@ export interface FileRoutesById {
   '/auth/$pathname': typeof AuthPathnameRoute
   '/clientes/$customerId': typeof ClientesCustomerIdRoute
   '/ordenes/$orderId': typeof OrdenesOrderIdRoute
+  '/pedidos/$shippingId': typeof PedidosShippingIdRoute
   '/clientes/': typeof ClientesIndexRoute
   '/ordenes/': typeof OrdenesIndexRoute
+  '/pedidos/': typeof PedidosIndexRoute
+  '/pedidos/$shippingId_/tiendas/$storeId': typeof PedidosShippingIdTiendasStoreIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -128,8 +156,11 @@ export interface FileRouteTypes {
     | '/auth/$pathname'
     | '/clientes/$customerId'
     | '/ordenes/$orderId'
+    | '/pedidos/$shippingId'
     | '/clientes/'
     | '/ordenes/'
+    | '/pedidos/'
+    | '/pedidos/$shippingId/tiendas/$storeId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -140,8 +171,11 @@ export interface FileRouteTypes {
     | '/auth/$pathname'
     | '/clientes/$customerId'
     | '/ordenes/$orderId'
+    | '/pedidos/$shippingId'
     | '/clientes'
     | '/ordenes'
+    | '/pedidos'
+    | '/pedidos/$shippingId/tiendas/$storeId'
   id:
     | '__root__'
     | '/'
@@ -153,8 +187,11 @@ export interface FileRouteTypes {
     | '/auth/$pathname'
     | '/clientes/$customerId'
     | '/ordenes/$orderId'
+    | '/pedidos/$shippingId'
     | '/clientes/'
     | '/ordenes/'
+    | '/pedidos/'
+    | '/pedidos/$shippingId_/tiendas/$storeId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -166,7 +203,10 @@ export interface RootRouteChildren {
   AccountPathnameRoute: typeof AccountPathnameRoute
   AuthPathnameRoute: typeof AuthPathnameRoute
   OrdenesOrderIdRoute: typeof OrdenesOrderIdRoute
+  PedidosShippingIdRoute: typeof PedidosShippingIdRoute
   OrdenesIndexRoute: typeof OrdenesIndexRoute
+  PedidosIndexRoute: typeof PedidosIndexRoute
+  PedidosShippingIdTiendasStoreIdRoute: typeof PedidosShippingIdTiendasStoreIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -248,6 +288,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrdenesOrderIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pedidos/': {
+      id: '/pedidos/'
+      path: '/pedidos'
+      fullPath: '/pedidos/'
+      preLoaderRoute: typeof PedidosIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pedidos/$shippingId': {
+      id: '/pedidos/$shippingId'
+      path: '/pedidos/$shippingId'
+      fullPath: '/pedidos/$shippingId'
+      preLoaderRoute: typeof PedidosShippingIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pedidos/$shippingId_/tiendas/$storeId': {
+      id: '/pedidos/$shippingId_/tiendas/$storeId'
+      path: '/pedidos/$shippingId/tiendas/$storeId'
+      fullPath: '/pedidos/$shippingId/tiendas/$storeId'
+      preLoaderRoute: typeof PedidosShippingIdTiendasStoreIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -274,7 +335,10 @@ const rootRouteChildren: RootRouteChildren = {
   AccountPathnameRoute: AccountPathnameRoute,
   AuthPathnameRoute: AuthPathnameRoute,
   OrdenesOrderIdRoute: OrdenesOrderIdRoute,
+  PedidosShippingIdRoute: PedidosShippingIdRoute,
   OrdenesIndexRoute: OrdenesIndexRoute,
+  PedidosIndexRoute: PedidosIndexRoute,
+  PedidosShippingIdTiendasStoreIdRoute: PedidosShippingIdTiendasStoreIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -211,10 +211,10 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
     )
 
     if (active.length === 0) {
-      lines.push("", "Sin pedidos activos.")
+      lines.push("", "Sin órdenes activas.")
     } else {
       for (const order of active) {
-        lines.push("", `Pedido #${order.order_id}`)
+        lines.push("", `Orden #${order.order_id}`)
         for (const item of order.order_items ?? []) {
           const quantity =
             item.quantity > 1 ? ` x${item.quantity}` : ""
@@ -396,7 +396,7 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
 
       <section className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <h2 className="text-base font-semibold tracking-tight">Pedidos</h2>
+          <h2 className="text-base font-semibold tracking-tight">Órdenes</h2>
           <span className="text-xs text-muted-foreground tabular-nums">
             {orders.length}
           </span>
@@ -406,10 +406,10 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
           <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
             <Package aria-hidden="true" className="size-8 text-muted-foreground/50" />
             <p className="text-sm font-medium text-foreground">
-              Sin pedidos registrados
+              Sin órdenes registradas
             </p>
             <p className="max-w-xs text-xs text-muted-foreground">
-              Este cliente aún no tiene pedidos asociados.
+              Este cliente aún no tiene órdenes asociadas.
             </p>
           </div>
         ) : (
@@ -434,7 +434,7 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-semibold tabular-nums">
-                            Pedido #{order.order_id}
+                            Orden #{order.order_id}
                           </span>
                           <span className="text-xs text-muted-foreground">
                             {formatStoredDate(order.order_date)}
@@ -489,8 +489,8 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
           <DialogHeader className="px-5 pt-5">
             <DialogTitle>No se puede eliminar</DialogTitle>
             <DialogDescription>
-              {customer.name} tiene pedidos registrados. Elimina primero sus
-              pedidos para poder eliminarlo.
+              {customer.name} tiene órdenes registradas. Elimina primero sus
+              órdenes para poder eliminarlo.
             </DialogDescription>
           </DialogHeader>
           <div className="p-5 pt-2">
@@ -548,7 +548,7 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
               <DialogHeader className="border-b border-border px-5 py-4 pr-12">
                 <DialogTitle>Cargar pago</DialogTitle>
                 <DialogDescription>
-                  Pedido #{selectedOrder.order_id}
+                  Orden #{selectedOrder.order_id}
                 </DialogDescription>
               </DialogHeader>
               <div className="px-5 py-4">
@@ -605,7 +605,7 @@ function OrderDialogContent({
     <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-hidden p-0 sm:max-w-xl">
       <DialogHeader className="border-b border-border px-5 py-4 pr-12">
         <DialogTitle className="flex flex-wrap items-center gap-2">
-          Pedido #{order.order_id}
+          Orden #{order.order_id}
           <OrderStatusBadge status={order.status} />
         </DialogTitle>
         <DialogDescription>{formatStoredDate(order.order_date)}</DialogDescription>

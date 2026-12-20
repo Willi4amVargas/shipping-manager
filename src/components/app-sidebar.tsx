@@ -18,14 +18,16 @@ type NavItem = {
 }
 
 const navItems: NavItem[] = [
-  { to: "/ordenes", label: "Pedidos", icon: Truck },
+  { to: "/pedidos", label: "Pedidos", icon: Truck },
   { to: "/clientes", label: "Clientes", icon: Users },
   { to: "/configuracion", label: "Configuración", icon: Settings },
 ]
 
 const isNavActive = (pathname: string, to: string) =>
-  to === "/ordenes"
-    ? pathname.startsWith("/ordenes") || pathname === "/nueva-orden"
+  to === "/pedidos"
+    ? pathname.startsWith("/pedidos") ||
+      pathname.startsWith("/ordenes") ||
+      pathname === "/nueva-orden"
     : pathname.startsWith(to)
 
 const handleSignOut = () => {
@@ -124,7 +126,7 @@ export const AppSidebar = () => {
 export const MobileAppHeader = () => {
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-background px-4 md:hidden">
-      <Link to="/ordenes" className="flex min-h-11 items-center gap-2.5">
+      <Link to="/pedidos" className="flex min-h-11 items-center gap-2.5">
         <span className="rounded-lg bg-secondary p-2">
           <Store
             className="size-4 text-secondary-foreground"
