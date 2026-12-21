@@ -419,7 +419,7 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
                   className={cn(
                     buttonVariants({
                       className:
-                        "h-11 w-full gap-2 bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500",
+                        "h-11 w-full gap-2 bg-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-700 dark:hover:bg-emerald-800",
                     }),
                   )}
                 >

@@ -5,6 +5,83 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CrossBorder Hub</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem("shipping-manager:appearance:v1");
+          if (!raw) return;
+          var data = JSON.parse(raw);
+          if (!data || data.version !== 1) return;
+          if (data.mode !== "light" && data.mode !== "dark") return;
+          if (typeof data.shopName !== "string" || !data.shopName.trim()) {
+            return;
+          }
+          var hexPattern = /^#[0-9A-F]{6}$/;
+          if (
+            !hexPattern.test(data.primaryColor) ||
+            !hexPattern.test(data.secondaryColor)
+          ) {
+            return;
+          }
+          var keys = [
+            "--background",
+            "--foreground",
+            "--card",
+            "--card-foreground",
+            "--popover",
+            "--popover-foreground",
+            "--primary",
+            "--primary-foreground",
+            "--secondary",
+            "--secondary-foreground",
+            "--muted",
+            "--muted-foreground",
+            "--accent",
+            "--accent-foreground",
+            "--destructive",
+            "--border",
+            "--input",
+            "--ring",
+            "--chart-1",
+            "--chart-2",
+            "--chart-3",
+            "--chart-4",
+            "--chart-5",
+            "--sidebar",
+            "--sidebar-foreground",
+            "--sidebar-primary",
+            "--sidebar-primary-foreground",
+            "--sidebar-accent",
+            "--sidebar-accent-foreground",
+            "--sidebar-border",
+            "--sidebar-ring",
+          ];
+          var themes = data.themes;
+          if (!themes || typeof themes !== "object") return;
+          var hasPalette = function (palette) {
+            return (
+              palette &&
+              typeof palette === "object" &&
+              keys.every(function (key) {
+                return (
+                  typeof palette[key] === "string" &&
+                  hexPattern.test(palette[key])
+                );
+              })
+            );
+          };
+          if (!hasPalette(themes.light) || !hasPalette(themes.dark)) return;
+          var theme = themes[data.mode];
+          var root = document.documentElement;
+          root.classList.toggle("dark", data.mode === "dark");
+          root.style.setProperty("color-scheme", data.mode);
+          keys.forEach(function (key) {
+            root.style.setProperty(key, theme[key]);
+          });
+          document.title = data.shopName.trim();
+        } catch (error) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

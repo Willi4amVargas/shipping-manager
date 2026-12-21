@@ -4,7 +4,8 @@ import type {
   ShippingDetailRecord,
   ShippingRecord,
 } from "../shipping/types"
-import { DEFAULT_SHOP_NAME, DEFAULT_STATEMENT_MESSAGE } from "./message"
+import { DEFAULT_SHOP_NAME } from "../app-settings/defaults"
+import { DEFAULT_STATEMENT_MESSAGE } from "./message"
 
 type SettingRow = {
   setting_key: string

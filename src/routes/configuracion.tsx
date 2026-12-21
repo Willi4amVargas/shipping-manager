@@ -14,8 +14,15 @@ import {
 import { Input } from "../components/ui/input"
 import { Label } from "../components/ui/label"
 import { Textarea } from "../components/ui/textarea"
+import { normalizeHex } from "../lib/color"
+import { useAppSettings } from "../features/app-settings/context"
+import { DEFAULT_SHOP_NAME } from "../features/app-settings/defaults"
 import {
-  DEFAULT_SHOP_NAME,
+  DEFAULT_PRIMARY_COLOR,
+  DEFAULT_SECONDARY_COLOR,
+  isAccessibleThemePair,
+} from "../features/app-settings/theme"
+import {
   DEFAULT_STATEMENT_MESSAGE,
   STATEMENT_PLACEHOLDERS,
 } from "../features/customer-statement/message"
@@ -26,6 +33,7 @@ import {
   syncStores,
 } from "../features/stores/data"
 import type { StoreOption } from "../features/stores/types"
+import { ColorField } from "./configuracion/-components/ColorField"
 
 type SettingRow = {
   setting_key: string
@@ -55,8 +63,11 @@ function Configuracion() {
   const [stores, setStores] = useState("")
   const [initialStores, setInitialStores] = useState<StoreOption[]>([])
   const [shopName, setShopName] = useState(DEFAULT_SHOP_NAME)
+  const [primaryColor, setPrimaryColor] = useState(DEFAULT_PRIMARY_COLOR)
+  const [secondaryColor, setSecondaryColor] = useState(DEFAULT_SECONDARY_COLOR)
   const [message, setMessage] = useState(DEFAULT_STATEMENT_MESSAGE)
   const [helpOpen, setHelpOpen] = useState(false)
+  const { applySettings } = useAppSettings()
 
   const savedTimer = useRef<number | null>(null)
   useEffect(
@@ -89,6 +100,16 @@ function Configuracion() {
       setShopName(
         rows.find((r) => r.setting_key === "shop_name")?.setting_value?.trim() ||
           DEFAULT_SHOP_NAME,
+      )
+      setPrimaryColor(
+        normalizeHex(
+          rows.find((r) => r.setting_key === "primary_color")?.setting_value,
+        ) ?? DEFAULT_PRIMARY_COLOR,
+      )
+      setSecondaryColor(
+        normalizeHex(
+          rows.find((r) => r.setting_key === "secondary_color")?.setting_value,
+        ) ?? DEFAULT_SECONDARY_COLOR,
       )
       const storedMessage = rows.find(
         (r) => r.setting_key === "message",
@@ -175,6 +196,25 @@ function Configuracion() {
       return
     }
 
+    const normalizedPrimary = normalizeHex(primaryColor)
+    if (!normalizedPrimary) {
+      setFormError("El color primario debe ser hexadecimal, por ejemplo #A2436A.")
+      return
+    }
+    const normalizedSecondary = normalizeHex(secondaryColor)
+    if (!normalizedSecondary) {
+      setFormError(
+        "El color secundario debe ser hexadecimal, por ejemplo #F5DDE4.",
+      )
+      return
+    }
+    if (!isAccessibleThemePair(normalizedPrimary, normalizedSecondary)) {
+      setFormError(
+        "Estos colores no permiten un tema legible. Prueba con otros colores.",
+      )
+      return
+    }
+
     if (!message.trim()) {
       setFormError("Escribe el mensaje del estado de cuenta.")
       return
@@ -204,9 +244,12 @@ function Configuracion() {
         }
       }
 
+      const normalizedShopName = shopName.trim()
       await upsertSetting("coins", coinList.join(", "))
       await upsertSetting("product_commission", String(commissionNumber))
-      await upsertSetting("shop_name", shopName.trim())
+      await upsertSetting("shop_name", normalizedShopName)
+      await upsertSetting("primary_color", normalizedPrimary)
+      await upsertSetting("secondary_color", normalizedSecondary)
       await upsertSetting("message", message)
 
       const storeResult = await syncStores(initialStores, storeList)
@@ -215,6 +258,14 @@ function Configuracion() {
         return
       }
 
+      applySettings({
+        shopName: normalizedShopName,
+        primaryColor: normalizedPrimary,
+        secondaryColor: normalizedSecondary,
+      })
+      setShopName(normalizedShopName)
+      setPrimaryColor(normalizedPrimary)
+      setSecondaryColor(normalizedSecondary)
       setInitialStores(storeResult.stores)
       setStores(
         storeResult.stores.map((store) => store.description).join(", "),
@@ -233,7 +284,7 @@ function Configuracion() {
     <div className="mx-auto w-full max-w-3xl p-4">
       <h1 className="text-xl font-semibold">Configuración</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Valores que usan las órdenes, los pedidos y los abonos.
+        Valores que usan las órdenes, los pedidos, los abonos y la apariencia.
       </p>
 
       {loading ? (
@@ -318,8 +369,36 @@ function Configuracion() {
                 className="h-11 sm:h-9"
               />
               <p className="text-xs text-muted-foreground">
-                Reemplaza la palabra clave [nombre_tienda] en el mensaje.
+                Aparece en el menú y reemplaza la palabra clave [nombre_tienda]
+                en el mensaje.
               </p>
+            </section>
+
+            <section className="space-y-4 rounded-xl border border-border bg-card p-5">
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold">Apariencia</h2>
+                <p className="text-xs text-muted-foreground">
+                  Los colores se aplican a toda la aplicación al guardar y se
+                  adaptan al modo claro u oscuro. El modo se cambia desde el
+                  menú.
+                </p>
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <ColorField
+                  id="setting-primary-color"
+                  label="Color primario"
+                  description="Botones, enlaces, foco y elementos activos."
+                  value={primaryColor}
+                  onChange={setPrimaryColor}
+                />
+                <ColorField
+                  id="setting-secondary-color"
+                  label="Color secundario"
+                  description="Fondos, bordes y superficies secundarias."
+                  value={secondaryColor}
+                  onChange={setSecondaryColor}
+                />
+              </div>
             </section>
 
             <section className="space-y-2 rounded-xl border border-border bg-card p-5">

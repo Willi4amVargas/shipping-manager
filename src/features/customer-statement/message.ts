@@ -26,8 +26,6 @@ Abonos:
 Fechas estimadas de entrega:
 [fecha_envio]`
 
-export const DEFAULT_SHOP_NAME = "CrossBorder Hub"
-
 export const STATEMENT_PLACEHOLDERS = [
   {
     token: "[cliente]",

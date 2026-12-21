@@ -3,13 +3,16 @@ import { Link, useLocation } from "@tanstack/react-router"
 import { neon } from "../lib/neon"
 import {
   LogOut,
+  Moon,
   Settings,
   Store,
+  Sun,
   Truck,
   Users,
 } from "lucide-react"
 import { UserAvatar } from "@neondatabase/neon-js/auth/react/ui"
 import { cn } from "cn"
+import { useAppSettings } from "../features/app-settings/context"
 
 type NavItem = {
   to: string
@@ -37,6 +40,7 @@ const handleSignOut = () => {
 export const AppSidebar = () => {
   const location = useLocation()
   const { data: session } = neon.auth.useSession()
+  const { shopName, mode, toggleMode } = useAppSettings()
 
   const user = session?.user
   const displayName = user?.name || user?.email || "Usuario"
@@ -52,9 +56,9 @@ export const AppSidebar = () => {
               aria-hidden="true"
             />
           </div>
-          <div>
-            <div className="text-base font-bold text-foreground">
-              CrossBorder Hub
+          <div className="min-w-0">
+            <div className="text-base font-bold break-words text-foreground">
+              {shopName}
             </div>
             <div className="text-xs text-muted-foreground">
               Pedidos y clientes
@@ -94,14 +98,29 @@ export const AppSidebar = () => {
       </div>
 
       <div className="mt-auto space-y-4 border-t border-border pt-4">
-        <button
-          type="button"
-          className="flex min-h-11 w-full items-center gap-2 rounded-lg px-1 text-xs text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-destructive"
-          onClick={handleSignOut}
-        >
-          <LogOut className="h-4 w-4" aria-hidden="true" />
-          <span>Cerrar sesión</span>
-        </button>
+        <div className="space-y-1">
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center gap-2 rounded-lg px-1 text-xs text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            onClick={toggleMode}
+          >
+            {mode === "dark" ? (
+              <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>{mode === "dark" ? "Modo claro" : "Modo oscuro"}</span>
+          </button>
+
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center gap-2 rounded-lg px-1 text-xs text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-destructive focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            onClick={handleSignOut}
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
 
         <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card p-2.5">
           <UserAvatar
@@ -124,28 +143,50 @@ export const AppSidebar = () => {
 }
 
 export const MobileAppHeader = () => {
+  const { shopName, mode, toggleMode } = useAppSettings()
+  const modeLabel = mode === "dark" ? "Modo claro" : "Modo oscuro"
+
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-background px-4 md:hidden">
-      <Link to="/pedidos" className="flex min-h-11 items-center gap-2.5">
-        <span className="rounded-lg bg-secondary p-2">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-4 md:hidden">
+      <Link
+        to="/pedidos"
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        title={shopName}
+      >
+        <span className="shrink-0 rounded-lg bg-secondary p-2">
           <Store
             className="size-4 text-secondary-foreground"
             aria-hidden="true"
           />
         </span>
-        <span className="text-sm font-bold text-foreground">
-          CrossBorder Hub
+        <span className="truncate text-sm font-bold text-foreground">
+          {shopName}
         </span>
       </Link>
 
-      <button
-        type="button"
-        className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary/60 hover:text-destructive"
-        aria-label="Cerrar sesión"
-        onClick={handleSignOut}
-      >
-        <LogOut className="size-5" aria-hidden="true" />
-      </button>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          aria-label={modeLabel}
+          title={modeLabel}
+          onClick={toggleMode}
+        >
+          {mode === "dark" ? (
+            <Sun className="size-5" aria-hidden="true" />
+          ) : (
+            <Moon className="size-5" aria-hidden="true" />
+          )}
+        </button>
+        <button
+          type="button"
+          className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary/60 hover:text-destructive focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          aria-label="Cerrar sesión"
+          onClick={handleSignOut}
+        >
+          <LogOut className="size-5" aria-hidden="true" />
+        </button>
+      </div>
     </header>
   )
 }

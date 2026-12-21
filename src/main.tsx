@@ -4,6 +4,11 @@ import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { NeonAuthUIProvider } from "@neondatabase/neon-js/auth/react";
 
 import { neon } from "./lib/neon";
+import { AppSettingsProvider } from "./features/app-settings/context";
+import {
+  initialAppearance,
+  syncAuthThemeStorage,
+} from "./features/app-settings/storage";
 import "./index.css";
 // Import the generated route tree
 import { routeTree } from "./routeTree.gen";
@@ -21,11 +26,19 @@ declare module "@tanstack/react-router" {
 // Render the app
 const rootElement = document.getElementById("root")!;
 if (!rootElement.innerHTML) {
+  const initialMode = initialAppearance().mode;
+  syncAuthThemeStorage(initialMode);
   const root = ReactDOM.createRoot(rootElement);
   root.render(
     <StrictMode>
-      <NeonAuthUIProvider emailOTP authClient={neon.auth}>
-        <RouterProvider router={router} />
+      <NeonAuthUIProvider
+        emailOTP
+        authClient={neon.auth}
+        defaultTheme={initialMode}
+      >
+        <AppSettingsProvider>
+          <RouterProvider router={router} />
+        </AppSettingsProvider>
       </NeonAuthUIProvider>
     </StrictMode>,
   );
