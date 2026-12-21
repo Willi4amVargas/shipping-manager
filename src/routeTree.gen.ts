@@ -22,7 +22,6 @@ import { Route as OrdenesIndexRouteImport } from './routes/ordenes/index'
 import { Route as OrdenesOrderIdRouteImport } from './routes/ordenes/$orderId'
 import { Route as PedidosIndexRouteImport } from './routes/pedidos/index'
 import { Route as PedidosShippingIdRouteImport } from './routes/pedidos/$shippingId'
-import { Route as PedidosShippingIdTiendasStoreIdRouteImport } from './routes/pedidos/$shippingId_.tiendas.$storeId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -89,12 +88,6 @@ const PedidosShippingIdRoute = PedidosShippingIdRouteImport.update({
   path: '/pedidos/$shippingId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PedidosShippingIdTiendasStoreIdRoute =
-  PedidosShippingIdTiendasStoreIdRouteImport.update({
-    id: '/pedidos/$shippingId_/tiendas/$storeId',
-    path: '/pedidos/$shippingId/tiendas/$storeId',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -110,7 +103,6 @@ export interface FileRoutesByFullPath {
   '/clientes/': typeof ClientesIndexRoute
   '/ordenes/': typeof OrdenesIndexRoute
   '/pedidos/': typeof PedidosIndexRoute
-  '/pedidos/$shippingId/tiendas/$storeId': typeof PedidosShippingIdTiendasStoreIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -125,7 +117,6 @@ export interface FileRoutesByTo {
   '/clientes': typeof ClientesIndexRoute
   '/ordenes': typeof OrdenesIndexRoute
   '/pedidos': typeof PedidosIndexRoute
-  '/pedidos/$shippingId/tiendas/$storeId': typeof PedidosShippingIdTiendasStoreIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -142,7 +133,6 @@ export interface FileRoutesById {
   '/clientes/': typeof ClientesIndexRoute
   '/ordenes/': typeof OrdenesIndexRoute
   '/pedidos/': typeof PedidosIndexRoute
-  '/pedidos/$shippingId_/tiendas/$storeId': typeof PedidosShippingIdTiendasStoreIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -160,7 +150,6 @@ export interface FileRouteTypes {
     | '/clientes/'
     | '/ordenes/'
     | '/pedidos/'
-    | '/pedidos/$shippingId/tiendas/$storeId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -175,7 +164,6 @@ export interface FileRouteTypes {
     | '/clientes'
     | '/ordenes'
     | '/pedidos'
-    | '/pedidos/$shippingId/tiendas/$storeId'
   id:
     | '__root__'
     | '/'
@@ -191,7 +179,6 @@ export interface FileRouteTypes {
     | '/clientes/'
     | '/ordenes/'
     | '/pedidos/'
-    | '/pedidos/$shippingId_/tiendas/$storeId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -206,7 +193,6 @@ export interface RootRouteChildren {
   PedidosShippingIdRoute: typeof PedidosShippingIdRoute
   OrdenesIndexRoute: typeof OrdenesIndexRoute
   PedidosIndexRoute: typeof PedidosIndexRoute
-  PedidosShippingIdTiendasStoreIdRoute: typeof PedidosShippingIdTiendasStoreIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -302,13 +288,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PedidosShippingIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/pedidos/$shippingId_/tiendas/$storeId': {
-      id: '/pedidos/$shippingId_/tiendas/$storeId'
-      path: '/pedidos/$shippingId/tiendas/$storeId'
-      fullPath: '/pedidos/$shippingId/tiendas/$storeId'
-      preLoaderRoute: typeof PedidosShippingIdTiendasStoreIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -338,7 +317,6 @@ const rootRouteChildren: RootRouteChildren = {
   PedidosShippingIdRoute: PedidosShippingIdRoute,
   OrdenesIndexRoute: OrdenesIndexRoute,
   PedidosIndexRoute: PedidosIndexRoute,
-  PedidosShippingIdTiendasStoreIdRoute: PedidosShippingIdTiendasStoreIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

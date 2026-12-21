@@ -10,33 +10,15 @@ import {
 } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "../../components/ui/button"
-import {
-  formatShippingWeight,
-  loadShippingDetail,
-  storeName,
-} from "../../features/shipping/data"
+import { loadShippingDetail } from "../../features/shipping/data"
 import { EditShippingDialog } from "../../features/shipping/edit-shipping-dialog"
-import {
-  ShippingDetailStatusBadge,
-  ShippingOverallStatusBadge,
-} from "../../features/shipping/shipping-status-badge"
+import { ShippingOverallStatusBadge } from "../../features/shipping/shipping-status-badge"
 import type {
   ShippingDetailData,
   ShippingListItem,
 } from "../../features/shipping/types"
+import { OrderStatusBadge } from "../../features/orders/order-status-badge"
 import { formatStoredDate } from "../../features/orders/payments"
-
-const formatDeliveryRange = (
-  startDate: string | null,
-  endDate: string | null,
-) => {
-  if (!startDate && !endDate) return "Sin fecha estimada"
-  if (startDate && endDate) {
-    return `${formatStoredDate(startDate)} al ${formatStoredDate(endDate)}`
-  }
-  if (startDate) return `Desde ${formatStoredDate(startDate)}`
-  return `Hasta ${formatStoredDate(endDate)}`
-}
 
 export const Route = createFileRoute("/pedidos/$shippingId")({
   component: PedidoDetalle,
@@ -168,6 +150,10 @@ function PedidoDetalleLoader({ shippingId }: { shippingId: string }) {
     overallStatus: detail.overallStatus,
   }
 
+  const customerCount = new Set(
+    detail.orders.map(({ order }) => order.customer_id ?? `order-${order.order_id}`),
+  ).size
+
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 p-4 lg:p-6">
       <header className="space-y-3">
@@ -186,8 +172,8 @@ function PedidoDetalleLoader({ shippingId }: { shippingId: string }) {
             <ShippingOverallStatusBadge status={detail.overallStatus} />
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            {detail.details.length}{" "}
-            {detail.details.length === 1 ? "tienda" : "tiendas"} ·{" "}
+            {customerCount}{" "}
+            {customerCount === 1 ? "cliente" : "clientes"} ·{" "}
             {detail.orderCount}{" "}
             {detail.orderCount === 1 ? "orden" : "órdenes"}
           </p>
@@ -215,25 +201,25 @@ function PedidoDetalleLoader({ shippingId }: { shippingId: string }) {
       </header>
 
       <section
-        aria-labelledby="shipping-stores-title"
+        aria-labelledby="shipping-customers-title"
         className="overflow-hidden rounded-xl border border-border bg-card"
       >
         <h2
-          id="shipping-stores-title"
+          id="shipping-customers-title"
           className="border-b border-border px-4 py-3 text-sm font-semibold lg:px-5"
         >
-          Tiendas
+          Clientes
         </h2>
 
-        {detail.details.length === 0 ? (
+        {detail.orders.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
             <Truck
               aria-hidden="true"
               className="size-7 text-muted-foreground"
             />
-            <p className="font-medium">Todavía no hay tiendas en este pedido</p>
+            <p className="font-medium">Todavía no hay clientes en este pedido</p>
             <p className="max-w-sm text-sm text-muted-foreground">
-              Crea una orden con productos para que sus tiendas aparezcan aquí.
+              Crea una orden para que su cliente aparezca aquí.
             </p>
             <Link
               to="/nueva-orden"
@@ -251,35 +237,23 @@ function PedidoDetalleLoader({ shippingId }: { shippingId: string }) {
           </div>
         ) : (
           <ul className="divide-y divide-border">
-            {detail.details.map((storeDetail) => (
-              <li key={storeDetail.id}>
+            {detail.orders.map(({ order, customer }) => (
+              <li key={order.order_id}>
                 <Link
-                  to="/pedidos/$shippingId/tiendas/$storeId"
-                  params={{
-                    shippingId: detail.shipping.id,
-                    storeId: storeDetail.store,
-                  }}
+                  to="/ordenes/$orderId"
+                  params={{ orderId: String(order.order_id) }}
                   className="block px-4 py-3 transition-colors hover:bg-secondary/40 lg:px-5"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate font-semibold">
-                        {storeName(detail.stores, storeDetail.store)}
+                        {customer?.name ?? "Sin cliente"}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {formatDeliveryRange(
-                          storeDetail.delivery_start_date,
-                          storeDetail.delivery_end_date,
-                        )}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {formatShippingWeight(
-                          storeDetail.weight,
-                          storeDetail.unit,
-                        )}
+                        {formatStoredDate(order.order_date)}
                       </p>
                     </div>
-                    <ShippingDetailStatusBadge status={storeDetail.status} />
+                    <OrderStatusBadge status={order.status} />
                   </div>
                 </Link>
               </li>

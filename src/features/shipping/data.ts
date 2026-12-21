@@ -2,12 +2,9 @@ import { hasError, rowsFrom } from "../../lib/data-api"
 import { neon } from "../../lib/neon"
 import { loadStores } from "../stores/data"
 import type { StoreOption } from "../stores/types"
+import type { CustomerOption, OrderRecord } from "../orders/types"
 import type {
-  CustomerOption,
-  DbOrderItem,
-  OrderRecord,
-} from "../orders/types"
-import type {
+  ShippingCustomerOrder,
   ShippingDetailData,
   ShippingDetailRecord,
   ShippingListData,
@@ -15,8 +12,6 @@ import type {
   ShippingOverallStatus,
   ShippingRecord,
   ShippingStatus,
-  ShippingStoreData,
-  ShippingStoreProduct,
 } from "./types"
 
 export const SHIPPING_DETAIL_STATUS_OPTIONS: Array<{
@@ -27,12 +22,6 @@ export const SHIPPING_DETAIL_STATUS_OPTIONS: Array<{
   { value: "shipped", label: "Enviado" },
   { value: "delivered", label: "Entregado" },
 ]
-
-export const SHIPPING_DETAIL_STATUS_LABELS: Record<ShippingStatus, string> = {
-  pending: "Pendiente",
-  shipped: "Enviado",
-  delivered: "Entregado",
-}
 
 export const SHIPPING_OVERALL_STATUS_LABELS: Record<
   ShippingOverallStatus,
@@ -162,8 +151,9 @@ export const loadShippingDetail = async (
         .eq("shipping_id", shippingId),
       neon
         .from("orders")
-        .select("order_id")
-        .eq("shipping_id", shippingId),
+        .select("*")
+        .eq("shipping_id", shippingId)
+        .order("order_date", { ascending: false }),
       loadStores(),
       loadWeightUnits(),
     ])
@@ -196,73 +186,7 @@ export const loadShippingDetail = async (
         ),
       )
 
-    return {
-      ok: true,
-      detail: {
-        shipping,
-        details,
-        stores,
-        units,
-        orderCount: rowsFrom<{ order_id: number }>(ordersResponse).length,
-        overallStatus: getShippingOverallStatus(details),
-      },
-    }
-  } catch {
-    return {
-      ok: false,
-      notFound: false,
-      message: "No se pudo cargar el pedido. Revisa la conexión.",
-    }
-  }
-}
-
-export type ShippingStoreResult =
-  | { ok: true; data: ShippingStoreData }
-  | { ok: false; notFound: boolean; message: string }
-
-export const loadShippingStoreProducts = async (
-  shippingId: string,
-  storeId: string,
-): Promise<ShippingStoreResult> => {
-  try {
-    const [shippingResponse, ordersResponse, stores] = await Promise.all([
-      neon.from("shipping").select("*").eq("id", shippingId),
-      neon
-        .from("orders")
-        .select("*")
-        .eq("shipping_id", shippingId)
-        .order("order_date", { ascending: false }),
-      loadStores(),
-    ])
-
-    if (hasError(shippingResponse) || hasError(ordersResponse)) {
-      throw new Error("No se pudieron leer los productos.")
-    }
-
-    const shipping = rowsFrom<ShippingRecord>(shippingResponse)[0]
-    if (!shipping) {
-      return {
-        ok: false,
-        notFound: true,
-        message: "El pedido no existe.",
-      }
-    }
-
     const orders = rowsFrom<OrderRecord>(ordersResponse)
-    const ordersById = new Map(orders.map((order) => [order.order_id, order]))
-    const orderIds = orders.map((order) => order.order_id)
-
-    let rawItems: DbOrderItem[] = []
-    if (orderIds.length > 0) {
-      const itemsResponse = await neon
-        .from("order_items")
-        .select("*")
-        .eq("store", storeId)
-        .in("order_id", orderIds)
-      if (hasError(itemsResponse)) throw itemsResponse.error
-      rawItems = rowsFrom<DbOrderItem>(itemsResponse)
-    }
-
     const customerIds = [
       ...new Set(
         orders
@@ -282,53 +206,44 @@ export const loadShippingStoreProducts = async (
     const customersById = new Map(
       customers.map((customer) => [customer.customer_id, customer]),
     )
-
-    const products: ShippingStoreProduct[] = rawItems
-      .flatMap((item) => {
-        if (item.order_id == null) return []
-        const order = ordersById.get(item.order_id)
-        if (!order) return []
-        return [
-          {
-            item: {
-              ...item,
-              quantity: numeric(item.quantity),
-              unit_price: numeric(item.unit_price),
-              subtotal: numeric(item.subtotal),
-            },
-            order,
-            customer:
-              order.customer_id == null
-                ? null
-                : (customersById.get(order.customer_id) ?? null),
-          },
-        ]
-      })
+    const ordersWithCustomers: ShippingCustomerOrder[] = orders
+      .map((order) => ({
+        order,
+        customer:
+          order.customer_id == null
+            ? null
+            : (customersById.get(order.customer_id) ?? null),
+      }))
       .sort((a, b) => {
+        const nameOrder = (a.customer?.name ?? "Sin cliente").localeCompare(
+          b.customer?.name ?? "Sin cliente",
+        )
+        if (nameOrder !== 0) return nameOrder
         const dateOrder = (b.order.order_date ?? "").localeCompare(
           a.order.order_date ?? "",
         )
         return dateOrder !== 0
           ? dateOrder
-          : b.order.order_id - a.order.order_id ||
-              b.item.item_id - a.item.item_id
+          : b.order.order_id - a.order.order_id
       })
 
-    const store = stores.find((entry) => entry.id === storeId)
     return {
       ok: true,
-      data: {
+      detail: {
         shipping,
-        storeId,
-        storeDescription: store?.description ?? storeId,
-        products,
+        details,
+        orders: ordersWithCustomers,
+        stores,
+        units,
+        orderCount: ordersWithCustomers.length,
+        overallStatus: getShippingOverallStatus(details),
       },
     }
   } catch {
     return {
       ok: false,
       notFound: false,
-      message: "No se pudieron cargar los productos. Revisa la conexión.",
+      message: "No se pudo cargar el pedido. Revisa la conexión.",
     }
   }
 }
