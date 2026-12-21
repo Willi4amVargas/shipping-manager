@@ -9,7 +9,6 @@ import {
   Package,
   Pencil,
   Phone,
-  Plus,
   RefreshCw,
   ShieldAlert,
   Trash2,
@@ -33,8 +32,6 @@ import {
   groupPaymentsByCurrency,
 } from "../../features/orders/payments"
 import { OrderStatusBadge } from "../../features/orders/order-status-badge"
-import { PaymentDialog } from "../../features/payments/payment-dialog"
-import { PaymentList } from "../../features/payments/payment-list"
 import type {
   CustomerOption,
   DbOrderItem,
@@ -103,18 +100,6 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
   const [requestKey, setRequestKey] = useState(0)
 
   const [editing, setEditing] = useState(false)
-  const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null)
-  const [payMode, setPayMode] = useState(false)
-  const [paymentEditOpen, setPaymentEditOpen] = useState(false)
-  const [editingPayment, setEditingPayment] = useState<{
-    payment_id: number
-    payment_date: string | null
-    currency: string
-    payment_method: string
-    reference_number: string | null
-    total_payment: number
-    order_id: number
-  } | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [blockedOpen, setBlockedOpen] = useState(false)
 
@@ -175,16 +160,6 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
     setLoading(true)
     setError(false)
     setNotFound(false)
-    setRequestKey((value) => value + 1)
-  }
-
-  const selectedOrder = useMemo(
-    () => orders.find((order) => order.order_id === selectedOrderId) ?? null,
-    [orders, selectedOrderId],
-  )
-
-  const handleOrderPaymentSaved = () => {
-    setPayMode(false)
     setRequestKey((value) => value + 1)
   }
 
@@ -422,12 +397,9 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
 
               return (
                 <li key={order.order_id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedOrderId(order.order_id)
-                      setPayMode(false)
-                    }}
+                  <Link
+                    to="/ordenes/$orderId"
+                    params={{ orderId: String(order.order_id) }}
                     className="flex w-full flex-col gap-3 p-4 text-left transition-colors hover:bg-secondary/40"
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -469,7 +441,7 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
                         </p>
                       </div>
                     </div>
-                  </button>
+                  </Link>
                 </li>
               )
             })}
@@ -512,182 +484,6 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
         confirmLabel="Eliminar cliente"
         onConfirm={handleDeleteCustomer}
       />
-
-      <PaymentDialog
-        open={paymentEditOpen}
-        onOpenChange={setPaymentEditOpen}
-        orderId={editingPayment?.order_id ?? 0}
-        status={selectedOrder?.status ?? null}
-        payment={
-          editingPayment
-            ? {
-                payment_id: editingPayment.payment_id,
-                payment_date: editingPayment.payment_date,
-                currency: editingPayment.currency,
-                payment_method: editingPayment.payment_method,
-                reference_number: editingPayment.reference_number,
-                total_payment: editingPayment.total_payment,
-              }
-            : undefined
-        }
-        onSaved={handleOrderPaymentSaved}
-      />
-
-      <Dialog
-        open={selectedOrderId != null && !paymentEditOpen}
-        onOpenChange={(open) => {
-          if (!open && !paymentEditOpen) {
-            setSelectedOrderId(null)
-            setPayMode(false)
-          }
-        }}
-      >
-        {selectedOrder &&
-          (payMode ? (
-            <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto p-0">
-              <DialogHeader className="border-b border-border px-5 py-4 pr-12">
-                <DialogTitle>Cargar pago</DialogTitle>
-                <DialogDescription>
-                  Orden #{selectedOrder.order_id}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="px-5 py-4">
-                <PaymentDialog
-                  key={selectedOrder.order_id}
-                  open={payMode}
-                  onOpenChange={setPayMode}
-                  orderId={selectedOrder.order_id}
-                  status={selectedOrder.status}
-                  onSaved={handleOrderPaymentSaved}
-                />
-              </div>
-            </DialogContent>
-          ) : (
-            <OrderDialogContent
-              order={selectedOrder}
-              stores={stores}
-              onCharge={() => setPayMode(true)}
-              onEditPayment={(payment) => {
-                setSelectedOrderId(null)
-                setPayMode(false)
-                setEditingPayment({ ...payment, order_id: selectedOrder.order_id })
-                setPaymentEditOpen(true)
-              }}
-            />
-          ))}
-      </Dialog>
     </div>
-  )
-}
-
-function OrderDialogContent({
-  order,
-  stores,
-  onCharge,
-  onEditPayment,
-}: {
-  order: CustomerOrder
-  stores: StoreOption[]
-  onCharge: () => void
-  onEditPayment: (payment: {
-    payment_id: number
-    payment_date: string | null
-    currency: string
-    payment_method: string
-    reference_number: string | null
-    total_payment: number
-    order_id: number
-  }) => void
-}) {
-  const items = order.order_items ?? []
-
-  return (
-    <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-hidden p-0 sm:max-w-xl">
-      <DialogHeader className="border-b border-border px-5 py-4 pr-12">
-        <DialogTitle className="flex flex-wrap items-center gap-2">
-          Orden #{order.order_id}
-          <OrderStatusBadge status={order.status} />
-        </DialogTitle>
-        <DialogDescription>{formatStoredDate(order.order_date)}</DialogDescription>
-      </DialogHeader>
-
-      <div className="max-h-[calc(100dvh-9rem)] overflow-y-auto px-5 py-4">
-        <section aria-labelledby="order-products-title">
-          <h3 id="order-products-title" className="text-sm font-semibold">
-            Productos
-          </h3>
-          {items.length === 0 ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Sin productos registrados.
-            </p>
-          ) : (
-            <ul className="mt-2 divide-y divide-border">
-              {items.map((item) => (
-                <li
-                  key={item.item_id}
-                  className="flex items-start justify-between gap-3 py-2"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">
-                      {item.description || "Sin descripción"}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                      {item.store
-                        ? `${storeDescription(stores, item.store)} · `
-                        : ""}
-                      {item.quantity} × {formatCurrency(item.unit_price)}
-                    </p>
-                  </div>
-                  <p className="shrink-0 text-sm font-medium tabular-nums">
-                    {formatCurrency(item.subtotal)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section
-          aria-labelledby="order-total-title"
-          className="mt-4 border-t border-border pt-4"
-        >
-          <div className="flex items-center justify-between gap-4">
-            <h3
-              id="order-total-title"
-              className="text-sm font-semibold text-muted-foreground"
-            >
-              Total
-            </h3>
-            <p className="text-base font-semibold tabular-nums">
-              {formatCurrency(order.grand_total)}
-            </p>
-          </div>
-        </section>
-
-        <section
-          aria-labelledby="order-payments-title"
-          className="mt-4 border-t border-border pt-4"
-        >
-          <h3 id="order-payments-title" className="text-sm font-semibold">
-            Abonos
-          </h3>
-          <div className="mt-2">
-            <PaymentList
-              payments={order.payments ?? []}
-              onEditPayment={(payment) =>
-                onEditPayment({ ...payment, order_id: order.order_id })
-              }
-            />
-          </div>
-        </section>
-
-        <div className="mt-4 border-t border-border pt-4">
-          <Button type="button" className="h-11 w-full gap-2 sm:h-9" onClick={onCharge}>
-            <Plus aria-hidden="true" />
-            Cargar pago
-          </Button>
-        </div>
-      </div>
-    </DialogContent>
   )
 }
