@@ -1,11 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
-import { RefreshCw, ShieldAlert } from "lucide-react"
+import { CircleAlert, RefreshCw, ShieldAlert } from "lucide-react"
 import { hasError, rowsFrom } from "../lib/data-api"
 import { neon } from "../lib/neon"
 import { Button } from "../components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog"
 import { Input } from "../components/ui/input"
 import { Label } from "../components/ui/label"
+import { Textarea } from "../components/ui/textarea"
+import {
+  DEFAULT_SHOP_NAME,
+  DEFAULT_STATEMENT_MESSAGE,
+  STATEMENT_PLACEHOLDERS,
+} from "../features/customer-statement/message"
 import {
   findStoresInUse,
   loadStores,
@@ -41,7 +54,9 @@ function Configuracion() {
   const [commission, setCommission] = useState("")
   const [stores, setStores] = useState("")
   const [initialStores, setInitialStores] = useState<StoreOption[]>([])
-  const [paymentInfo, setPaymentInfo] = useState("")
+  const [shopName, setShopName] = useState(DEFAULT_SHOP_NAME)
+  const [message, setMessage] = useState(DEFAULT_STATEMENT_MESSAGE)
+  const [helpOpen, setHelpOpen] = useState(false)
 
   const savedTimer = useRef<number | null>(null)
   useEffect(
@@ -71,8 +86,15 @@ function Configuracion() {
       )
       setInitialStores(storeRows)
       setStores(storeRows.map((store) => store.description).join(", "))
-      setPaymentInfo(
-        rows.find((r) => r.setting_key === "payment_info")?.setting_value ?? "",
+      setShopName(
+        rows.find((r) => r.setting_key === "shop_name")?.setting_value?.trim() ||
+          DEFAULT_SHOP_NAME,
+      )
+      const storedMessage = rows.find(
+        (r) => r.setting_key === "message",
+      )?.setting_value
+      setMessage(
+        storedMessage?.trim() ? storedMessage : DEFAULT_STATEMENT_MESSAGE,
       )
     } catch {
       setError(true)
@@ -148,6 +170,16 @@ function Configuracion() {
       return
     }
 
+    if (!shopName.trim()) {
+      setFormError("Escribe el nombre del negocio.")
+      return
+    }
+
+    if (!message.trim()) {
+      setFormError("Escribe el mensaje del estado de cuenta.")
+      return
+    }
+
     setSaving(true)
     try {
       const plan = planStoreChanges(initialStores, storeList)
@@ -174,7 +206,8 @@ function Configuracion() {
 
       await upsertSetting("coins", coinList.join(", "))
       await upsertSetting("product_commission", String(commissionNumber))
-      await upsertSetting("payment_info", paymentInfo)
+      await upsertSetting("shop_name", shopName.trim())
+      await upsertSetting("message", message)
 
       const storeResult = await syncStores(initialStores, storeList)
       if (!storeResult.ok) {
@@ -221,91 +254,161 @@ function Configuracion() {
           </Button>
         </div>
       ) : (
-        <form onSubmit={handleSave} className="mt-6 space-y-4">
-          <section className="space-y-2 rounded-xl border border-border bg-card p-5">
-            <Label htmlFor="setting-coins" className="font-semibold">
-              Monedas
-            </Label>
-            <Input
-              id="setting-coins"
-              value={coins}
-              onChange={(event) => setCoins(event.target.value)}
-              placeholder="USD, VES, COP"
-              className="h-11 sm:h-9"
-            />
-            <p className="text-xs text-muted-foreground">
-              Separadas por comas. USD siempre estará disponible y preseleccionado.
-            </p>
-          </section>
+        <>
+          <form onSubmit={handleSave} className="mt-6 space-y-4">
+            <section className="space-y-2 rounded-xl border border-border bg-card p-5">
+              <Label htmlFor="setting-coins" className="font-semibold">
+                Monedas
+              </Label>
+              <Input
+                id="setting-coins"
+                value={coins}
+                onChange={(event) => setCoins(event.target.value)}
+                placeholder="USD, VES, COP"
+                className="h-11 sm:h-9"
+              />
+              <p className="text-xs text-muted-foreground">
+                Separadas por comas. USD siempre estará disponible y preseleccionado.
+              </p>
+            </section>
 
-          <section className="space-y-2 rounded-xl border border-border bg-card p-5">
-            <Label htmlFor="setting-commission" className="font-semibold">
-              Envío por producto
-            </Label>
-            <Input
-              id="setting-commission"
-              inputMode="decimal"
-              value={commission}
-              onChange={(event) => setCommission(event.target.value)}
-              placeholder="1"
-              className="h-11 sm:h-9"
-            />
-            <p className="text-xs text-muted-foreground">
-              Se cobra una vez por cada unidad de producto.
-            </p>
-          </section>
+            <section className="space-y-2 rounded-xl border border-border bg-card p-5">
+              <Label htmlFor="setting-commission" className="font-semibold">
+                Envío por producto
+              </Label>
+              <Input
+                id="setting-commission"
+                inputMode="decimal"
+                value={commission}
+                onChange={(event) => setCommission(event.target.value)}
+                placeholder="1"
+                className="h-11 sm:h-9"
+              />
+              <p className="text-xs text-muted-foreground">
+                Se cobra una vez por cada unidad de producto.
+              </p>
+            </section>
 
-          <section className="space-y-2 rounded-xl border border-border bg-card p-5">
-            <Label htmlFor="setting-stores" className="font-semibold">
-              Tiendas
-            </Label>
-            <Input
-              id="setting-stores"
-              value={stores}
-              onChange={(event) => setStores(event.target.value)}
-              placeholder="Shein, Temu"
-              className="h-11 sm:h-9"
-            />
-            <p className="text-xs text-muted-foreground">
-              Separadas por comas. Cada una con máximo 20 caracteres. No se
-              pueden eliminar las tiendas que ya tienen órdenes o pedidos.
-            </p>
-          </section>
+            <section className="space-y-2 rounded-xl border border-border bg-card p-5">
+              <Label htmlFor="setting-stores" className="font-semibold">
+                Tiendas
+              </Label>
+              <Input
+                id="setting-stores"
+                value={stores}
+                onChange={(event) => setStores(event.target.value)}
+                placeholder="Shein, Temu"
+                className="h-11 sm:h-9"
+              />
+              <p className="text-xs text-muted-foreground">
+                Separadas por comas. Cada una con máximo 20 caracteres. No se
+                pueden eliminar las tiendas que ya tienen órdenes o pedidos.
+              </p>
+            </section>
 
-          <section className="space-y-2 rounded-xl border border-border bg-card p-5">
-            <Label htmlFor="setting-payment-info" className="font-semibold">
-              Datos de pago
-            </Label>
-            <textarea
-              id="setting-payment-info"
-              rows={4}
-              value={paymentInfo}
-              onChange={(event) => setPaymentInfo(event.target.value)}
-              placeholder="Un dato por línea: banco, titular o billetera."
-              className="min-h-24 w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
-            />
-            <p className="text-xs text-muted-foreground">
-              Se anexa al estado de cuenta que se copia o envía por WhatsApp.
-            </p>
-          </section>
+            <section className="space-y-2 rounded-xl border border-border bg-card p-5">
+              <Label htmlFor="setting-shop-name" className="font-semibold">
+                Nombre del negocio
+              </Label>
+              <Input
+                id="setting-shop-name"
+                value={shopName}
+                onChange={(event) => setShopName(event.target.value)}
+                placeholder="Mi tienda"
+                className="h-11 sm:h-9"
+              />
+              <p className="text-xs text-muted-foreground">
+                Reemplaza la palabra clave [nombre_tienda] en el mensaje.
+              </p>
+            </section>
 
-          {formError && (
-            <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-center text-sm text-destructive">
-              {formError}
-            </div>
-          )}
+            <section className="space-y-2 rounded-xl border border-border bg-card p-5">
+              <div className="flex items-center justify-between gap-2">
+                <Label
+                  htmlFor="setting-message"
+                  className="font-semibold"
+                >
+                  Mensaje del estado de cuenta
+                </Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Ver palabras clave disponibles"
+                  className="-mr-2 size-11 shrink-0 sm:size-7"
+                  onClick={() => setHelpOpen(true)}
+                >
+                  <CircleAlert aria-hidden="true" />
+                </Button>
+              </div>
+              <Textarea
+                id="setting-message"
+                rows={14}
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                placeholder="Escribe el mensaje y usa las palabras clave para insertar los datos del cliente y del pedido."
+                className="min-h-64 resize-y"
+              />
+              <p className="text-xs text-muted-foreground">
+                Este texto se usa al copiar o enviar el estado de cuenta por
+                WhatsApp.
+              </p>
+            </section>
 
-          <div className="flex items-center gap-3">
-            <Button type="submit" disabled={saving}>
-              {saving ? "Guardando..." : "Guardar cambios"}
-            </Button>
-            {saved && (
-              <span className="text-sm text-muted-foreground">
-                Configuración guardada.
-              </span>
+            {formError && (
+              <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-center text-sm text-destructive">
+                {formError}
+              </div>
             )}
-          </div>
-        </form>
+
+            <div className="flex items-center gap-3">
+              <Button type="submit" disabled={saving}>
+                {saving ? "Guardando..." : "Guardar cambios"}
+              </Button>
+              {saved && (
+                <span className="text-sm text-muted-foreground">
+                  Configuración guardada.
+                </span>
+              )}
+            </div>
+          </form>
+
+          <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Palabras clave para el mensaje</DialogTitle>
+                <DialogDescription>
+                  Escribe estas claves dentro del mensaje. Se reemplazan al
+                  copiar o enviar el estado de cuenta.
+                </DialogDescription>
+              </DialogHeader>
+
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {STATEMENT_PLACEHOLDERS.map((placeholder) => (
+                  <li key={placeholder.token} className="space-y-1.5 p-3">
+                    <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+                      {placeholder.token}
+                    </code>
+                    <p className="text-xs text-muted-foreground">
+                      {placeholder.description}
+                    </p>
+                    <p className="whitespace-pre-wrap break-words text-xs text-foreground/80">
+                      Ejemplo: {placeholder.example}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+
+              <Button
+                type="button"
+                className="h-11 w-full sm:h-9"
+                onClick={() => setHelpOpen(false)}
+              >
+                Entendido
+              </Button>
+            </DialogContent>
+          </Dialog>
+        </>
       )}
     </div>
   )

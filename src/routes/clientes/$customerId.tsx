@@ -24,6 +24,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog"
+import { Label } from "../../components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../components/ui/select"
+import {
+  loadStatementSettings,
+  loadStatementShippingContexts,
+  type StatementSettings,
+  type StatementShippingContext,
+} from "../../features/customer-statement/data"
+import { renderCustomerStatement } from "../../features/customer-statement/message"
 import { formatCurrency } from "../../features/orders/calculations"
 import { hasError, rowsFrom } from "../../features/orders/data"
 import {
@@ -38,13 +53,14 @@ import type {
   OrderStatus,
   PaymentRecord,
 } from "../../features/orders/types"
-import { loadStores, storeDescription } from "../../features/stores/data"
+import { loadStores } from "../../features/stores/data"
 import type { StoreOption } from "../../features/stores/types"
 import { CustomerFormDialog } from "./-components/CustomerFormDialog"
 
 type CustomerOrder = {
   order_id: number
   customer_id: number | null
+  shipping_id: string
   order_date: string | null
   status: OrderStatus | null
   products_total: number
@@ -64,9 +80,6 @@ const getCustomerOrders = (id: number) =>
     .select("*, order_items(*), payments(*)")
     .eq("customer_id", id)
     .order("order_date", { ascending: false })
-
-const getPaymentInfo = () =>
-  neon.from("settings").select("*").eq("setting_key", "payment_info")
 
 const getInitials = (name: string) =>
   name
@@ -93,7 +106,12 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
   const [customer, setCustomer] = useState<CustomerOption | null>(null)
   const [orders, setOrders] = useState<CustomerOrder[]>([])
   const [stores, setStores] = useState<StoreOption[]>([])
-  const [paymentInfo, setPaymentInfo] = useState<string | null>(null)
+  const [statementSettings, setStatementSettings] =
+    useState<StatementSettings | null>(null)
+  const [shippingContexts, setShippingContexts] = useState<
+    StatementShippingContext[]
+  >([])
+  const [selectedShippingId, setSelectedShippingId] = useState("")
   const [loading, setLoading] = useState(validId)
   const [error, setError] = useState(false)
   const [notFound, setNotFound] = useState(!validId)
@@ -117,39 +135,59 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
     if (!validId) return
     let cancelled = false
 
-    void Promise.all([
-      getCustomer(id),
-      getCustomerOrders(id),
-      getPaymentInfo(),
-      loadStores(),
-    ])
-      .then(([customerRes, ordersRes, settingsRes, storeRows]) => {
+    const load = async () => {
+      try {
+        const [customerRes, ordersRes, settings, storeRows] = await Promise.all([
+          getCustomer(id),
+          getCustomerOrders(id),
+          loadStatementSettings(),
+          loadStores(),
+        ])
+
         if (cancelled) return
         if (customerRes.error) throw customerRes.error
         if (ordersRes.error) throw ordersRes.error
-        if (settingsRes.error) throw settingsRes.error
 
         const customerData = customerRes.data
         if (!customerData) {
           setNotFound(true)
           return
         }
-        setCustomer(customerData)
-        setOrders((ordersRes.data as CustomerOrder[]) ?? [])
-        setStores(storeRows)
 
-        const rows = settingsRes.data ?? []
-        const paymentValue = rows.find(
-          (s) => s.setting_key === "payment_info",
-        )?.setting_value
-        setPaymentInfo(paymentValue?.trim() ? paymentValue : null)
-      })
-      .catch(() => {
+        const orderRows = (ordersRes.data as CustomerOrder[]) ?? []
+        const activeShippingIds = [
+          ...new Set(
+            orderRows
+              .filter(
+                (order) =>
+                  order.status === "pending" ||
+                  order.status === "partially_paid",
+              )
+              .map((order) => order.shipping_id),
+          ),
+        ]
+        const contexts =
+          await loadStatementShippingContexts(activeShippingIds)
+        if (cancelled) return
+
+        setCustomer(customerData)
+        setOrders(orderRows)
+        setStores(storeRows)
+        setStatementSettings(settings)
+        setShippingContexts(contexts)
+        setSelectedShippingId((current) =>
+          activeShippingIds.includes(current)
+            ? current
+            : (activeShippingIds[0] ?? ""),
+        )
+      } catch {
         if (!cancelled) setError(true)
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false)
-      })
+      }
+    }
+
+    void load()
 
     return () => {
       cancelled = true
@@ -175,53 +213,51 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
     navigate({ to: "/clientes" })
   }
 
-  const whatsappMessage = useMemo(() => {
-    if (!customer) return ""
-    const lines: string[] = []
-    lines.push("CrossBorder Hub", "", `Cliente: ${customer.name}`)
-
+  const statementGroups = useMemo(() => {
     const active = orders.filter(
       (order) =>
         order.status === "pending" || order.status === "partially_paid",
     )
 
-    if (active.length === 0) {
-      lines.push("", "Sin órdenes activas.")
-    } else {
-      for (const order of active) {
-        lines.push("", `Orden #${order.order_id}`)
-        for (const item of order.order_items ?? []) {
-          const quantity =
-            item.quantity > 1 ? ` x${item.quantity}` : ""
-          const store = item.store
-            ? ` (${storeDescription(stores, item.store)})`
-            : ""
-          lines.push(`- ${item.description}${store}${quantity}`)
-        }
-        lines.push(`Total: ${formatCurrency(order.grand_total)}`)
-        const byCurrency = groupPaymentsByCurrency(order.payments)
-        if (byCurrency.length > 0) {
-          lines.push(
-            `Abonos: ${byCurrency
-              .map(({ currency, amount }) => formatMoney(amount, currency))
-              .join(", ")}`,
-          )
-        }
-      }
-    }
+    return shippingContexts
+      .map((context) => ({
+        ...context,
+        orders: active.filter(
+          (order) => order.shipping_id === context.shipping.id,
+        ),
+      }))
+      .filter((group) => group.orders.length > 0)
+  }, [orders, shippingContexts])
 
-    if (paymentInfo) {
-      lines.push("", "Datos de pago:", paymentInfo)
-    }
-    return lines.join("\n")
-  }, [customer, orders, paymentInfo, stores])
+  const selectedStatementGroup =
+    statementGroups.find(
+      (group) => group.shipping.id === selectedShippingId,
+    ) ??
+    statementGroups[0] ??
+    null
 
-  const whatsappUrl = customer?.phone
-    ? `https://wa.me/${customer.phone.replace(/\D/g, "")}?text=${encodeURIComponent(whatsappMessage)}`
-    : null
+  const statementMessage = useMemo(() => {
+    if (!customer || !statementSettings || !selectedStatementGroup) return ""
+
+    return renderCustomerStatement({
+      template: statementSettings.message,
+      customerName: customer.name,
+      shopName: statementSettings.shopName,
+      shipping: selectedStatementGroup.shipping,
+      orders: selectedStatementGroup.orders,
+      details: selectedStatementGroup.details,
+      stores,
+    })
+  }, [customer, statementSettings, selectedStatementGroup, stores])
+
+  const whatsappUrl =
+    customer?.phone && statementMessage
+      ? `https://wa.me/${customer.phone.replace(/\D/g, "")}?text=${encodeURIComponent(statementMessage)}`
+      : null
 
   const copyText = () => {
-    navigator.clipboard.writeText(whatsappMessage).catch(() => {})
+    if (!statementMessage) return
+    navigator.clipboard.writeText(statementMessage).catch(() => {})
     setCopied(true)
     if (copiedTimer.current) window.clearTimeout(copiedTimer.current)
     copiedTimer.current = window.setTimeout(() => setCopied(false), 2000)
@@ -333,39 +369,88 @@ function ClienteFichaLoader({ rawCustomerId }: { rawCustomerId: string }) {
         </div>
 
         <div className="space-y-2 border-t border-border p-4">
-          {whatsappUrl && (
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                buttonVariants({
-                  className:
-                    "h-10 w-full gap-2 bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500",
-                }),
+          {statementGroups.length > 0 ? (
+            <>
+              {statementGroups.length > 1 && (
+                <div className="space-y-1.5 pb-1">
+                  <Label
+                    htmlFor="statement-shipping"
+                    className="text-xs text-muted-foreground"
+                  >
+                    Pedido para el estado de cuenta
+                  </Label>
+                  <Select
+                    items={statementGroups.map((group) => ({
+                      label: group.shipping.description,
+                      value: group.shipping.id,
+                    }))}
+                    value={selectedStatementGroup?.shipping.id ?? ""}
+                    onValueChange={(value) => {
+                      if (!value) return
+                      setSelectedShippingId(value)
+                      setCopied(false)
+                    }}
+                  >
+                    <SelectTrigger
+                      id="statement-shipping"
+                      className="h-11 w-full sm:h-9"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {statementGroups.map((group) => (
+                        <SelectItem
+                          key={group.shipping.id}
+                          value={group.shipping.id}
+                          className="min-h-11 sm:min-h-0"
+                        >
+                          {group.shipping.description}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               )}
-            >
-              <MessageCircle aria-hidden="true" className="size-4" />
-              Enviar estado por WhatsApp
-            </a>
+              {whatsappUrl && (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    buttonVariants({
+                      className:
+                        "h-11 w-full gap-2 bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500",
+                    }),
+                  )}
+                >
+                  <MessageCircle aria-hidden="true" className="size-4" />
+                  Enviar estado por WhatsApp
+                </a>
+              )}
+              <Button
+                variant="outline"
+                disabled={!statementMessage}
+                className="h-11 w-full gap-2 sm:h-9"
+                onClick={copyText}
+              >
+                {copied ? (
+                  <>
+                    <Check aria-hidden="true" className="size-3.5 text-emerald-600" />
+                    Copiado
+                  </>
+                ) : (
+                  <>
+                    <Copy aria-hidden="true" className="size-3.5" />
+                    Copiar estado de cuenta
+                  </>
+                )}
+              </Button>
+            </>
+          ) : (
+            <p className="py-1 text-center text-xs text-muted-foreground">
+              No hay órdenes activas para generar un estado de cuenta.
+            </p>
           )}
-          <Button
-            variant="outline"
-            className="h-9 w-full gap-2"
-            onClick={copyText}
-          >
-            {copied ? (
-              <>
-                <Check aria-hidden="true" className="size-3.5 text-emerald-600" />
-                Copiado
-              </>
-            ) : (
-              <>
-                <Copy aria-hidden="true" className="size-3.5" />
-                Copiar estado de cuenta
-              </>
-            )}
-          </Button>
         </div>
       </section>
 
